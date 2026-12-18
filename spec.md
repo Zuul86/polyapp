@@ -10,7 +10,7 @@
 * **Shared Contracts (`src/Dashboard.Shared`):** `.NET 10` class library containing DTOs, token parameter models, and widget state contracts shared between Blazor and Azure Functions.
 * **Database:** **Azure Cosmos DB for NoSQL** (Serverless tier with Free Tier enabled) using `Microsoft.Azure.Cosmos`.
 * **Local Development & CI/CD:**
-  * VS Code with `.NET 10` Dev Container (`mcr.microsoft.com/devcontainers/dotnet:10.0`).
+  * Native `.NET 10` toolchain on Windows and Linux (VS Code + Azure Functions Core Tools v4 + Azurite; see `docs/setup-windows.md` and `docs/setup-linux.md`).
   * GitHub Actions for Azure Function + Bicep deployments; Netlify Git integration for Blazor WASM publishing.
 
 ## 2. Layout & Core Dashboard Widgets
@@ -38,8 +38,7 @@
 ## 5. Repository Structure
 ```text
 /
-├── .devcontainer/
-│   └── devcontainer.json       # .NET 10 + Node + Azure Functions v4 Core Tools
+├── scripts/                    # Cross-platform setup, cert trust, and Azurite helper scripts
 ├── infra/
 │   └── main.bicep              # Azure Functions (.NET 10) + Cosmos DB Serverless
 ├── src/

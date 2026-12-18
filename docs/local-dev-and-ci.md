@@ -1,36 +1,56 @@
 # Local Development, VS Code Debugging & CI/CD
 
-## 1. Dev Container Environment (`.devcontainer/`)
+## 1. Native Toolchain
 
-The workspace runs inside a `.NET 10.0` Linux Dev Container defined in [.devcontainer/devcontainer.json](../.devcontainer/devcontainer.json):
-- **Base Image:** `mcr.microsoft.com/devcontainers/dotnet:10.0`
-- **Features:** Node.js LTS (`22`), Azure CLI (`az` + Bicep)
-- **Global Tools:** Azure Functions Core Tools v4 (`azure-functions-core-tools@4`) and Azurite (`azurite`)
-- **Ports:**
-  - `5155`: `Dashboard.Client` (Blazor WebAssembly HTTP profile)
-  - `7071`: `Dashboard.Api` (Azure Functions v4 HTTP host)
-  - `10000–10002`: Azurite Blob, Queue, and Table emulators
+MiniAppHub uses a **natively installed** `.NET 10.0` toolchain on both Windows and Linux (the legacy Dev Container has been removed). Follow the setup guide for your OS:
 
-### Linux HTTPS Dev-Certs (`SSL_CERT_DIR`)
-On Linux with `.NET 9/10`, `dotnet dev-certs https --trust` writes user certificates to `$HOME/.aspnet/dev-certs/trust` and requires OpenSSL's `SSL_CERT_DIR` environment variable to include both that directory and `/usr/lib/ssl/certs`:
-```bash
-export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs"
-dotnet dev-certs https --trust
-```
-Both [.devcontainer/devcontainer.json](../.devcontainer/devcontainer.json) (`containerEnv`) and the `trust (dev-certs)` task in [.vscode/tasks.json](../.vscode/tasks.json) preserve this variable so certificate checks exit with code `0`.
+- **Windows:** [setup-windows.md](./setup-windows.md)
+- **Linux:** [setup-linux.md](./setup-linux.md)
+
+### Required Tools
+- **.NET 10.0 SDK** (`dotnet`)
+- **Node.js LTS** (`node`, `npm`)
+- **Azure Functions Core Tools v4** (`func`)
+- **Azurite** (`azurite`)
+- **Git** (`git`)
+
+### Optional Tools
+- **Azure CLI** (`az` + Bicep)
+- **GitHub CLI** (`gh`)
+
+Verify your environment with `scripts/check-tools.sh` (Linux/macOS) or `scripts\check-tools.ps1` (Windows).
+
+### Local Ports
+- `5215`: `Dashboard.Client` (Blazor WebAssembly HTTP profile)
+- `7091`: `Dashboard.Client` (Blazor WebAssembly HTTPS profile)
+- `7071`: `Dashboard.Api` (Azure Functions v4 HTTP host)
+- `10000–10002`: Azurite Blob, Queue, and Table emulators
+
+### .NET HTTPS Dev-Certs
+- **Linux:** `.NET 9/10` writes user certificates to `$HOME/.aspnet/dev-certs/trust` and requires OpenSSL's `SSL_CERT_DIR` environment variable to include both that directory and `/usr/lib/ssl/certs` (or `/etc/pki/tls/certs` on Fedora/RHEL):
+  ```bash
+  export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs"
+  ```
+  Keep this export in your shell profile (`~/.bashrc` / `~/.zshrc`). Run `bash scripts/trust-dev-certs.sh` to check and trust the certificate with exit code `0`.
+- **Windows:** Run `.\scripts\trust-dev-certs.ps1` (which wraps `dotnet dev-certs https --check --trust` / `--trust`).
 
 ---
 
 ## 2. Azurite Storage Emulator Invariants
 
-`src/Dashboard.Api/local.settings.json` configures `"AzureWebJobsStorage": "UseDevelopmentStorage=true"`.
-- **Storage Location:** Always run Azurite with `--location /tmp/azurite` (configured in [.vscode/settings.json](../.vscode/settings.json) and [.vscode/tasks.json](../.vscode/tasks.json)) so `__azurite_db*__` files are never created in the git repository root.
+Copy [src/Dashboard.Api/local.settings.sample.json](../src/Dashboard.Api/local.settings.sample.json) to `src/Dashboard.Api/local.settings.json`, which configures `"AzureWebJobsStorage": "UseDevelopmentStorage=true"`.
+
+- **Storage Location:** Always keep Azurite state outside the git repository root so `__azurite_db*__` files are never created in the workspace:
+  - **Linux:** `/tmp/azurite` (via [scripts/start-azurite.sh](../scripts/start-azurite.sh))
+  - **Windows:** `%TEMP%\azurite` (via [scripts/start-azurite.ps1](../scripts/start-azurite.ps1))
+  - [.vscode/settings.json](../.vscode/settings.json) sets `"azurite.location": "/tmp/azurite"` (which the VS Code extension resolves to `<drive>:\tmp\azurite` on Windows, also outside the repo).
 - **Health Probe:** Check whether Azurite is running by probing TCP port `10000`:
-  ```bash
-  (echo >/dev/tcp/127.0.0.1/10000) >/dev/null 2>&1
-  ```
-  Never use `pgrep -f azurite`, which false-matches subshell commands and VS Code extension installers.
-- **Detached Session:** Always start Azurite with `setsid ... </dev/null >/dev/null 2>&1 &` so closing a task terminal does not send `SIGHUP` to the Azurite daemon.
+  - **Linux (bash):** `(echo >/dev/tcp/127.0.0.1/10000) >/dev/null 2>&1`
+  - **Windows (PowerShell):** `System.Net.Sockets.TcpClient` connecting to `127.0.0.1:10000` (fast; avoids `Test-NetConnection` overhead).
+  - Never use process-name matching (`pgrep -f azurite`, `Get-Process`), which can false-match subshells or extension installers.
+- **Detached Session:** Launch Azurite detached so closing a task terminal does not terminate the daemon:
+  - **Linux:** `setsid azurite ... </dev/null >/dev/null 2>&1 &`
+  - **Windows:** `Start-Process -WindowStyle Hidden -FilePath azurite.cmd ...`
 
 ---
 
@@ -43,6 +63,9 @@ Both [.devcontainer/devcontainer.json](../.devcontainer/devcontainer.json) (`con
 3. **`Full Stack (Client + Functions API)`**: Compound launch configuration that runs `preLaunchTask: "build (functions)"` (which depends on `start (azurite)`) and launches both the Functions debugger and the Blazor WASM client.
 
 ### Build Task Graph ([.vscode/tasks.json](../.vscode/tasks.json))
+- `start (azurite)` and `trust (dev-certs)` use `type: "process"` with per-OS overrides:
+  - `linux` / `osx`: `bash ${workspaceFolder}/scripts/<name>.sh`
+  - `windows`: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${workspaceFolder}\scripts\<name>.ps1`
 - `build (functions)` depends on `start (azurite)` (and **never** on `clean (functions)`, avoiding parallel MSBuild lock collisions on `Dashboard.Shared.dll` and unnecessary `WorkerExtensions` NuGet restores).
 - `build (client)` depends on `trust (dev-certs)`.
 
