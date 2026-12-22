@@ -480,3 +480,8 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Azurite local storage emulator artifacts (safety net; keep data outside repo)
+__azurite_db*__
+__blobstorage__/
+__queuestorage__/

@@ -3,15 +3,28 @@
   "tasks": [
     {
       "label": "start (azurite)",
-      "type": "shell",
-      "command": "mkdir -p /tmp/azurite && (command -v azurite >/dev/null 2>&1 || npm install -g azurite) && if ! (echo >/dev/tcp/127.0.0.1/10000) >/dev/null 2>&1; then setsid azurite --silent --location /tmp/azurite --debug /tmp/azurite/debug.log </dev/null >/dev/null 2>&1 & for i in $(seq 1 50); do (echo >/dev/tcp/127.0.0.1/10000) >/dev/null 2>&1 && break; sleep 0.2; done; fi",
-      "options": {
-        "shell": {
-          "executable": "/bin/bash",
-          "args": [
-            "-c"
-          ]
-        }
+      "type": "process",
+      "linux": {
+        "command": "bash",
+        "args": [
+          "${workspaceFolder}/scripts/start-azurite.sh"
+        ]
+      },
+      "osx": {
+        "command": "bash",
+        "args": [
+          "${workspaceFolder}/scripts/start-azurite.sh"
+        ]
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\scripts\\start-azurite.ps1"
+        ]
       },
       "problemMatcher": []
     },
@@ -97,15 +110,28 @@
     },
     {
       "label": "trust (dev-certs)",
-      "type": "shell",
-      "command": "export SSL_CERT_DIR=\"$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs\" && (dotnet dev-certs https --check --trust >/dev/null 2>&1 || dotnet dev-certs https --trust)",
-      "options": {
-        "shell": {
-          "executable": "/bin/bash",
-          "args": [
-            "-c"
-          ]
-        }
+      "type": "process",
+      "linux": {
+        "command": "bash",
+        "args": [
+          "${workspaceFolder}/scripts/trust-dev-certs.sh"
+        ]
+      },
+      "osx": {
+        "command": "bash",
+        "args": [
+          "${workspaceFolder}/scripts/trust-dev-certs.sh"
+        ]
+      },
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "${workspaceFolder}\\scripts\\trust-dev-certs.ps1"
+        ]
       },
       "problemMatcher": []
     },
