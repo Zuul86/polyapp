@@ -67,13 +67,19 @@ public sealed class TokenGeneratorJsInteropTests : BunitContext
         Assert.Null(exception);
     }
 
+    private sealed class FailingImportJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            ValueTask.FromException<TValue>(new JSException("Failed to fetch dynamically imported module"));
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            ValueTask.FromException<TValue>(new JSException("Failed to fetch dynamically imported module"));
+    }
+
     [Fact]
     public async Task DisposeAsync_SwallowsFaultedModuleImportJSException()
     {
-        JSInterop.Setup<IJSObjectReference>("import", "./js/tokenGeneratorInterop.js")
-            .SetException(new JSException("Failed to fetch dynamically imported module"));
-
-        var interop = new TokenGeneratorJsInterop(JSInterop.JSRuntime);
+        var interop = new TokenGeneratorJsInterop(new FailingImportJsRuntime());
 
         await Assert.ThrowsAsync<JSException>(() => interop.SetCameraViewAsync("iso").AsTask());
 

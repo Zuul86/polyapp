@@ -332,11 +332,11 @@ public sealed class TokenGeneratorTests : BunitContext
         cut.WaitForAssertion(() =>
         {
             Assert.Single(js.NormalizedImages);
-            Assert.Contains("logo.png", cut.Markup);
+            Assert.Contains("logo.png", cut.Find(".upload-caption").TextContent);
         });
 
         cut.Find("#builtin-icon-select").Change("shield");
 
-        cut.WaitForAssertion(() => Assert.DoesNotContain("logo.png", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".upload-caption")));
     }
 }
