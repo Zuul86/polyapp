@@ -145,6 +145,76 @@ public sealed class DashboardApiClient(HttpClient httpClient)
         return response.IsSuccessStatusCode;
     }
 
+    public static TokenPresetDto CreateDefaultTokenPreset() =>
+        new()
+        {
+            Id = "preset-default-commemorative",
+            Name = "Default Commemorative Coin (40mm)",
+            DiameterMm = 40.0,
+            ThicknessMm = 4.0,
+            RimWidthMm = 2.6,
+            RimReliefMm = 0.8,
+            BaseColorHex = "#1d70d6",
+            AccentColorHex = "#facc15",
+            FrontFace = new TokenFaceReliefDto
+            {
+                TopRimText = "MINI APP HUB",
+                BottomRimText = "3D TOKEN",
+                TextSizeMm = 2.8,
+                TextDepthMm = 0.8,
+                Enabled = true,
+                DepthMm = 0.8,
+                Scale = 0.55,
+                BuiltInIcon = "star"
+            },
+            BackFace = new TokenFaceReliefDto
+            {
+                TopRimText = "POLYAPP",
+                BottomRimText = "2026",
+                TextSizeMm = 2.8,
+                TextDepthMm = 0.8,
+                Enabled = false,
+                DepthMm = 0.8,
+                Scale = 0.55
+            }
+        };
+
+    public async Task<IReadOnlyList<TokenPresetDto>> GetTokenPresetsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var items = await httpClient.GetFromJsonAsync<List<TokenPresetDto>>(
+                $"api/items/{PartitionKeys.Tokens}",
+                cancellationToken);
+            if (items is { Count: > 0 })
+            {
+                return items
+                    .OrderByDescending(p => p.UpdatedAtUtc)
+                    .ToList();
+            }
+        }
+        catch
+        {
+            // Fallback to local default preset when API host is offline
+        }
+
+        return [CreateDefaultTokenPreset()];
+    }
+
+    public async Task<TokenPresetDto?> SaveTokenPresetAsync(TokenPresetDto preset, CancellationToken cancellationToken = default)
+    {
+        var normalized = TokenPresetValidator.Normalize(preset);
+        var response = await httpClient.PostAsJsonAsync($"api/items/{PartitionKeys.Tokens}", normalized, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<TokenPresetDto>(cancellationToken: cancellationToken);
+    }
+
+    public async Task<bool> DeleteTokenPresetAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var response = await httpClient.DeleteAsync($"api/items/{PartitionKeys.Tokens}/{Uri.EscapeDataString(id)}", cancellationToken);
+        return response.IsSuccessStatusCode;
+    }
+
     public async Task<PrintMonitorFeedDto> GetPrintMonitorFeedAsync(CancellationToken cancellationToken = default)
     {
         try
