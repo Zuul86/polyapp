@@ -22,6 +22,7 @@ let containerElement = null;
 let loadedFont = null;
 let displayRoot = null;
 let buildPlateGrid = null;
+let buildGeneration = 0;
 
 // Raw Z-up export meshes (Z = 0 build plate) kept separate from the Y-up preview rotation
 let exportMeshes = {
@@ -177,16 +178,40 @@ export async function initScene(container, initialPreset, viewMode = 'plate') {
     return await updateToken(initialPreset, viewMode);
 }
 
+function disposeHalfResources(half) {
+    if (!half) return;
+    half.baseGeometry?.dispose();
+    half.accentGeometry?.dispose();
+    half.mergedExportGeometry?.dispose();
+}
+
 export async function updateToken(preset, viewMode = 'plate') {
     const startMs = performance.now();
+    const myGen = ++buildGeneration;
     const font = await ensureFontLoaded();
     const safety = evaluateSafety(preset);
-
-    clearBuiltMeshes();
 
     const frontHalf = await buildFaceHalf(preset, preset.frontFace, font, false, safety);
     const backHalf = await buildFaceHalf(preset, preset.backFace, font, true, safety);
     const pegsGeom = buildAlignmentPegs(preset, safety);
+
+    // Discard stale or post-dispose builds without corrupting the live scene or leaking GPU memory
+    if (myGen !== buildGeneration || !displayRoot) {
+        disposeHalfResources(frontHalf);
+        disposeHalfResources(backHalf);
+        pegsGeom?.dispose();
+        return {
+            triangleCount: 0,
+            rebuildDurationMs: Math.round(performance.now() - startMs),
+            halfThicknessMm: safety.halfBaseHeightMm,
+            effectiveSocketDepthMm: safety.effectiveSocketDepthMm,
+            effectivePegHeightMm: safety.effectivePegHeightMm,
+            hasUsablePins: safety.hasUsablePins,
+            warningMessage: safety.warningMessage
+        };
+    }
+
+    clearBuiltMeshes();
 
     const baseMat = new THREE.MeshStandardMaterial({
         color: preset.baseColorHex || '#1d70d6',
@@ -276,19 +301,25 @@ export async function updateToken(preset, viewMode = 'plate') {
         exportMeshes.plate.add(p);
     }
 
-    // Single Combined Coin (Z-up, centered above Z = 0)
+    // Single Combined Coin (Z-up, lifted cleanly so lowest back-face relief rests exactly on Z = 0)
     exportMeshes.combined = new THREE.Group();
-    const totalHalfHeight = safety.halfBaseHeightMm + (preset.rimReliefMm ?? 0.8);
     if (frontHalf.mergedExportGeometry) {
         const f = new THREE.Mesh(frontHalf.mergedExportGeometry.clone(), exportMat);
-        f.position.set(0, 0, totalHalfHeight);
+        f.position.set(0, 0, -0.01);
         exportMeshes.combined.add(f);
     }
     if (backHalf.mergedExportGeometry) {
         const b = new THREE.Mesh(backHalf.mergedExportGeometry.clone(), exportMat);
         b.rotation.y = Math.PI;
-        b.position.set(0, 0, totalHalfHeight);
+        b.position.set(0, 0, 0.01);
         exportMeshes.combined.add(b);
+    }
+    exportMeshes.combined.updateMatrixWorld(true);
+    const combinedBounds = new THREE.Box3().setFromObject(exportMeshes.combined);
+    if (Number.isFinite(combinedBounds.min.z)) {
+        for (const child of exportMeshes.combined.children) {
+            child.position.z -= combinedBounds.min.z;
+        }
     }
 
     const pegTris = pegsGeom ? Math.floor((pegsGeom.attributes.position.count ?? 0) / 3) : 0;
@@ -315,7 +346,7 @@ export function setCameraView(presetView) {
             controls.target.set(0, 0, 0);
             break;
         case 'back':
-            camera.position.set(0, -105, 0.01);
+            camera.position.set(0, -105, -0.01);
             controls.target.set(0, 0, 0);
             break;
         default:
@@ -356,6 +387,7 @@ export async function normalizeRasterImage(dataUri, maxSize = 256) {
 }
 
 export function dispose() {
+    buildGeneration++;
     if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId);
         animationFrameId = null;

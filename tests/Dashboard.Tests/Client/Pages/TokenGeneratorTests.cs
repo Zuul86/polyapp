@@ -296,4 +296,47 @@ public sealed class TokenGeneratorTests : BunitContext
             Assert.Contains(handler.Requests, r => r.Method == HttpMethod.Post && r.RequestUri?.AbsolutePath == "/api/items/tokens");
         });
     }
+
+    [Fact]
+    public void UnsupportedRasterExtension_AndMalformedSvg_AreRejectedWithInlineError()
+    {
+        RegisterServices((_, _) => throw new HttpRequestException("Offline"));
+
+        var cut = Render<TokenGenerator>();
+        cut.WaitForAssertion(() => Assert.Contains("Default Commemorative Coin", cut.Markup));
+
+        cut.Find("button[data-tab='front']").Click();
+        var inputFile = cut.FindComponent<InputFile>();
+
+        inputFile.UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3, 4], "anim.gif", contentType: "image/gif"));
+        cut.WaitForAssertion(() =>
+            Assert.Contains("Unsupported file", cut.Find(".token-status-banner.error").TextContent));
+
+        inputFile.UploadFiles(InputFileContent.CreateFromText("<svg><text>No paths</text></svg>", "text-only.svg", contentType: "image/svg+xml"));
+        cut.WaitForAssertion(() =>
+            Assert.Contains("Invalid SVG", cut.Find(".token-status-banner.error").TextContent));
+    }
+
+    [Fact]
+    public void SelectingBuiltInIcon_ClearsPreviouslyUploadedArtwork()
+    {
+        var (_, js) = RegisterServices((_, _) => throw new HttpRequestException("Offline"));
+
+        var cut = Render<TokenGenerator>();
+        cut.WaitForAssertion(() => Assert.Contains("Default Commemorative Coin", cut.Markup));
+
+        cut.Find("button[data-tab='front']").Click();
+        var inputFile = cut.FindComponent<InputFile>();
+        inputFile.UploadFiles(InputFileContent.CreateFromBinary([0x89, 0x50, 0x4E, 0x47], "logo.png", contentType: "image/png"));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(js.NormalizedImages);
+            Assert.Contains("logo.png", cut.Markup);
+        });
+
+        cut.Find("#builtin-icon-select").Change("shield");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("logo.png", cut.Markup));
+    }
 }

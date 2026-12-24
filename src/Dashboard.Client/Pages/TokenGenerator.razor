@@ -1,5 +1,7 @@
 @page "/tools/token-generator"
 @using System.Globalization
+@using System.Text
+@using System.Xml.Linq
 @using Microsoft.AspNetCore.Components.Forms
 @inject DashboardApiClient ApiClient
 @inject ITokenGeneratorJsInterop JsInterop
@@ -548,8 +550,15 @@
             _isRebuilding = true;
             StateHasChanged();
 
-            _stats = await JsInterop.InitializeAsync(_viewportHost, TokenPresetValidator.Normalize(_preset), _viewMode);
+            var initSnapshot = TokenPresetValidator.Normalize(_preset);
+            _stats = await JsInterop.InitializeAsync(_viewportHost, initSnapshot, _viewMode);
             _viewportInitialized = true;
+
+            // If presets finished loading while InitializeAsync was awaiting, sync the viewport immediately
+            if (!_disposed && TokenPresetValidator.Normalize(_preset) != initSnapshot)
+            {
+                _stats = await JsInterop.UpdateTokenAsync(TokenPresetValidator.Normalize(_preset), _viewMode);
+            }
         }
         catch (Exception ex)
         {
@@ -609,9 +618,12 @@
     private void OnBuiltInIconChanged(bool isFront, string? icon)
     {
         var face = isFront ? _preset.FrontFace : _preset.BackFace;
+        var hasIcon = !string.IsNullOrWhiteSpace(icon);
         UpdateFace(isFront, face with
         {
-            BuiltInIcon = string.IsNullOrWhiteSpace(icon) ? null : icon
+            BuiltInIcon = hasIcon ? icon : null,
+            AssetDataUri = hasIcon ? null : face.AssetDataUri,
+            AssetFileName = hasIcon ? null : face.AssetFileName
         });
     }
 
@@ -643,8 +655,11 @@
 
         var ext = Path.GetExtension(file.Name).ToLowerInvariant();
         var isSvg = ext == ".svg" || string.Equals(file.ContentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase);
-        var isRaster = ext is ".png" or ".jpg" or ".jpeg" or ".webp" ||
-                       file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+        var isAllowedRasterExt = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
+        var isAllowedRasterMime = file.ContentType.Equals("image/png", StringComparison.OrdinalIgnoreCase) ||
+                                  file.ContentType.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase) ||
+                                  file.ContentType.Equals("image/webp", StringComparison.OrdinalIgnoreCase);
+        var isRaster = !isSvg && (isAllowedRasterExt || (string.IsNullOrEmpty(ext) && isAllowedRasterMime));
 
         if (!isSvg && !isRaster)
         {
@@ -654,7 +669,8 @@
 
         if (isSvg && file.Size > TokenPresetValidator.MaxSvgBytes)
         {
-            SetStatus($"SVG '{file.Name}' exceeds the 256 KB limit ({file.Size / 1024} KB). Simplify paths and try again.", isError: true);
+            var kb = (int)Math.Ceiling(file.Size / 1024.0);
+            SetStatus($"SVG '{file.Name}' exceeds the 256 KB limit ({kb} KB). Simplify paths and try again.", isError: true);
             return;
         }
 
@@ -670,6 +686,12 @@
             using var ms = new MemoryStream();
             await file.OpenReadStream(maxAllowed).CopyToAsync(ms);
             var bytes = ms.ToArray();
+
+            if (isSvg && !IsValidSvgMarkup(bytes, out var svgError))
+            {
+                SetStatus($"Invalid SVG '{file.Name}': {svgError}", isError: true);
+                return;
+            }
 
             var mime = isSvg
                 ? "image/svg+xml"
@@ -854,6 +876,13 @@
             return;
         }
 
+        if (cancellationToken == default)
+        {
+            _debounceCts?.Cancel();
+            _debounceCts?.Dispose();
+            _debounceCts = null;
+        }
+
         _isRebuilding = true;
         StateHasChanged();
 
@@ -875,6 +904,36 @@
             {
                 StateHasChanged();
             }
+        }
+    }
+
+    private static bool IsValidSvgMarkup(byte[] bytes, out string error)
+    {
+        try
+        {
+            var xml = Encoding.UTF8.GetString(bytes);
+            var doc = XDocument.Parse(xml, LoadOptions.None);
+            if (doc.Root is null || !string.Equals(doc.Root.Name.LocalName, "svg", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "Root element must be <svg>.";
+                return false;
+            }
+
+            var hasDrawableShape = doc.Root.Descendants().Any(el =>
+                el.Name.LocalName.ToLowerInvariant() is "path" or "circle" or "rect" or "ellipse" or "polygon" or "polyline");
+            if (!hasDrawableShape)
+            {
+                error = "SVG contains no extrudable vector shapes (path, circle, rect, polygon, etc.).";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
         }
     }
 

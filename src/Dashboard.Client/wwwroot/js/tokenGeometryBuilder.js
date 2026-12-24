@@ -368,12 +368,13 @@ async function sampleRasterGrid(dataUri, gridSize, invert) {
     return values;
 }
 
-async function buildRasterSilhouetteGeometry(dataUri, targetDiameterMm, extrudeDepth, zStart, invert) {
+async function buildRasterSilhouetteGeometry(dataUri, targetDiameterMm, extrudeDepth, zStart, invert, forSubtraction = false) {
     const values = await sampleRasterGrid(dataUri, RASTER_GRID_SIZE, invert);
     if (!values || extrudeDepth <= 0) return null;
 
     const cellMm = targetDiameterMm / RASTER_GRID_SIZE;
     const halfSpan = targetDiameterMm / 2;
+    const pad = forSubtraction ? 0 : 0.005;
     const boxes = [];
 
     for (let y = 0; y < RASTER_GRID_SIZE; y++) {
@@ -384,8 +385,8 @@ async function buildRasterSilhouetteGeometry(dataUri, targetDiameterMm, extrudeD
                 runStart = x;
             } else if (!active && runStart >= 0) {
                 const runLen = x - runStart;
-                const width = runLen * cellMm + 0.005;
-                const height = cellMm + 0.005;
+                const width = runLen * cellMm + pad;
+                const height = cellMm + pad;
                 const cx = -halfSpan + (runStart + runLen / 2) * cellMm;
                 const cy = halfSpan - (y + 0.5) * cellMm;
                 const box = new THREE.BoxGeometry(width, height, extrudeDepth);
@@ -406,6 +407,11 @@ async function buildRasterHeightmapGeometry(dataUri, targetDiameterMm, extrudeDe
     const N = RASTER_GRID_SIZE;
     const values = await sampleRasterGrid(dataUri, N, invert);
     if (!values || extrudeDepth <= 0) return null;
+
+    // Clamp tiny values to exact 0 so active/inactive boundary transitions meet cleanly at zStart
+    for (let i = 0; i < values.length; i++) {
+        if (values[i] <= 0.01) values[i] = 0;
+    }
 
     const cellMm = targetDiameterMm / (N - 1);
     const halfSpan = targetDiameterMm / 2;
@@ -432,6 +438,8 @@ async function buildRasterHeightmapGeometry(dataUri, targetDiameterMm, extrudeDe
         }
     }
 
+    const activeQuads = new Uint8Array((N - 1) * (N - 1));
+
     // Top surface (+Z outward) & Bottom cap (-Z outward)
     for (let y = 0; y < N - 1; y++) {
         for (let x = 0; x < N - 1; x++) {
@@ -439,9 +447,10 @@ async function buildRasterHeightmapGeometry(dataUri, targetDiameterMm, extrudeDe
             const b = a + 1;
             const c = (y + 1) * N + x;
             const d = c + 1;
-            if (values[a] <= 0.01 && values[b] <= 0.01 && values[c] <= 0.01 && values[d] <= 0.01) {
+            if (values[a] === 0 && values[b] === 0 && values[c] === 0 && values[d] === 0) {
                 continue;
             }
+            activeQuads[y * (N - 1) + x] = 1;
             // Top (+Z)
             indices.push(a, c, b);
             indices.push(b, c, d);
@@ -453,28 +462,41 @@ async function buildRasterHeightmapGeometry(dataUri, targetDiameterMm, extrudeDe
 
     if (indices.length === 0) return null;
 
-    // Perimeter vertical walls
-    const addWall = (t0, t1) => {
+    // Emit outward-wound vertical boundary walls wherever an active quad borders an inactive quad (or grid edge)
+    // Normal of (t0, b0, t1) is (b0 - t0) x (t1 - t0) = (0,0,-1) x (dx,dy,0) = (dy, -dx, 0)
+    const addOutwardWall = (t0, t1) => {
+        if (values[t0] === 0 && values[t1] === 0) return;
         const b0 = baseOffset + t0;
         const b1 = baseOffset + t1;
         indices.push(t0, b0, t1);
         indices.push(t1, b0, b1);
     };
 
-    for (let x = 0; x < N - 1; x++) {
-        addWall(x, x + 1); // Top edge
-        addWall((N - 1) * N + (x + 1), (N - 1) * N + x); // Bottom edge
-    }
+    const isActive = (qx, qy) =>
+        qx >= 0 && qx < N - 1 && qy >= 0 && qy < N - 1 && activeQuads[qy * (N - 1) + qx] === 1;
+
     for (let y = 0; y < N - 1; y++) {
-        addWall((y + 1) * N, y * N); // Left edge
-        addWall(y * N + (N - 1), (y + 1) * N + (N - 1)); // Right edge
+        for (let x = 0; x < N - 1; x++) {
+            if (!isActive(x, y)) continue;
+            const a = y * N + x;
+            const b = a + 1;
+            const c = (y + 1) * N + x;
+            const d = c + 1;
+
+            if (!isActive(x, y - 1)) addOutwardWall(b, a); // Top edge (+Y outward)
+            if (!isActive(x, y + 1)) addOutwardWall(c, d); // Bottom edge (-Y outward)
+            if (!isActive(x - 1, y)) addOutwardWall(a, c); // Left edge (-X outward)
+            if (!isActive(x + 1, y)) addOutwardWall(d, b); // Right edge (+X outward)
+        }
     }
 
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geom.setIndex(indices);
     geom.computeVertexNormals();
-    return normalizeGeometry(geom);
+    const normalized = normalizeGeometry(geom);
+    geom.dispose();
+    return normalized;
 }
 
 function subtractGeometriesFromBase(baseGeometry, cutterGeometries) {
@@ -604,7 +626,7 @@ async function buildFaceArtwork(face, innerDiameterMm, halfBaseHeightMm) {
     } else if (face.assetDataUri && face.assetDataUri.startsWith('data:image/')) {
         artworkGeom = face.useHeightmap
             ? await buildRasterHeightmapGeometry(face.assetDataUri, targetDiameter, extrudeDepth, zStart, Boolean(face.invertHeightmap))
-            : await buildRasterSilhouetteGeometry(face.assetDataUri, targetDiameter, extrudeDepth, zStart, Boolean(face.invertHeightmap));
+            : await buildRasterSilhouetteGeometry(face.assetDataUri, targetDiameter, extrudeDepth, zStart, Boolean(face.invertHeightmap), !isEmboss);
     } else if (face.builtInIcon && BUILT_IN_SVG_ICONS[face.builtInIcon]) {
         artworkGeom = buildSvgArtworkGeometry(BUILT_IN_SVG_ICONS[face.builtInIcon], targetDiameter, extrudeDepth, zStart);
     }

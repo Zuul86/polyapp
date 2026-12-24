@@ -70,6 +70,11 @@ public sealed class TokenGeneratorJsInterop : ITokenGeneratorJsInterop
 
         try
         {
+            if (_moduleTask.Value.IsFaulted || _moduleTask.Value.IsCanceled)
+            {
+                return;
+            }
+
             var module = await _moduleTask.Value;
             await module.InvokeVoidAsync("dispose");
             await module.DisposeAsync();
@@ -77,6 +82,13 @@ public sealed class TokenGeneratorJsInterop : ITokenGeneratorJsInterop
         catch (JSDisconnectedException)
         {
             // Browser tab closed or navigated away
+        }
+        catch (JSException)
+        {
+            // Module import or JS dispose failed (e.g., offline CDN)
+        }
+        catch (ObjectDisposedException)
+        {
         }
         catch (TaskCanceledException)
         {
