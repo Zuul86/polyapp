@@ -1,19 +1,926 @@
 @page "/tools/token-generator"
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Forms
+@inject DashboardApiClient ApiClient
+@inject ITokenGeneratorJsInterop JsInterop
+@implements IAsyncDisposable
 
 <PageTitle>3D Token Generator • MiniAppHub</PageTitle>
 
 <div class="page-header">
     <div>
-        <div class="view-pill public">Mini-App 1</div>
+        <div class="view-pill public">Mini-App 1 • Client-Side WebGL + CSG</div>
         <h1>In-Browser 3D Token Generator</h1>
         <p class="page-lead">
-            Client-side parametric Three.js + CSG token designer with curved rim text, dual-sided relief, and split-body STL export.
+            Design two-sided, support-free glue-together FDM tokens with independent front/back curved text, SVG or raster emblems, underside alignment sockets, and direct binary STL export.
         </p>
     </div>
 </div>
 
-<section class="widget-card">
-    <p class="mb-0 text-muted">
-        The full Three.js + <code>three-bvh-csg</code> + <code>STLExporter</code> workspace will be wired up in <strong>PR 5</strong>.
-    </p>
+@{
+    var safety = TokenPresetValidator.Evaluate(_preset);
+}
+
+<section class="token-preset-bar widget-card">
+    <div class="preset-bar-group">
+        <label class="preset-label" for="preset-selector">Saved Preset</label>
+        <select id="preset-selector" class="token-select" value="@_preset.Id" @onchange="OnPresetSelectedAsync">
+            @foreach (var p in _presets)
+            {
+                <option value="@p.Id">@p.Name</option>
+            }
+        </select>
+    </div>
+
+    <div class="preset-bar-group flex-grow-1">
+        <label class="preset-label" for="preset-name-input">Preset Name</label>
+        <input id="preset-name-input"
+               type="text"
+               class="token-input"
+               placeholder="Preset name (e.g. New World Riders 40mm)"
+               value="@_preset.Name"
+               @oninput="OnPresetNameChanged" />
+    </div>
+
+    <div class="preset-bar-actions">
+        <button type="button" class="btn btn-sm btn-primary" disabled="@_isSaving" @onclick="SavePresetAsync">
+            @(_isSaving ? "Saving..." : "Save Preset")
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-info" @onclick="CreateNewPresetAsync">
+            New
+        </button>
+        <button type="button"
+                class="btn btn-sm btn-outline-danger"
+                disabled="@(_isSaving || _presets.Count <= 1)"
+                @onclick="DeleteCurrentPresetAsync">
+            Delete
+        </button>
+    </div>
 </section>
+
+@if (!string.IsNullOrWhiteSpace(_statusMessage))
+{
+    <div class="token-status-banner @(_statusIsError ? "error" : "success")" role="status">
+        <span>@_statusMessage</span>
+        <button type="button" class="status-dismiss" @onclick="ClearStatus">×</button>
+    </div>
+}
+
+<div class="token-workspace">
+    <aside class="widget-card token-controls-panel">
+        <div class="token-tabs" role="tablist">
+            <button type="button"
+                    role="tab"
+                    data-tab="dimensions"
+                    class="token-tab @(_activeTab == "dimensions" ? "active" : "")"
+                    @onclick='() => _activeTab = "dimensions"'>
+                Dimensions
+            </button>
+            <button type="button"
+                    role="tab"
+                    data-tab="front"
+                    class="token-tab @(_activeTab == "front" ? "active" : "")"
+                    @onclick='() => _activeTab = "front"'>
+                Front Face
+            </button>
+            <button type="button"
+                    role="tab"
+                    data-tab="back"
+                    class="token-tab @(_activeTab == "back" ? "active" : "")"
+                    @onclick='() => _activeTab = "back"'>
+                Back Face
+            </button>
+            <button type="button"
+                    role="tab"
+                    data-tab="split"
+                    class="token-tab @(_activeTab == "split" ? "active" : "")"
+                    @onclick='() => _activeTab = "split"'>
+                Split &amp; Pins
+            </button>
+        </div>
+
+        <div class="token-tab-body">
+            @if (_activeTab == "dimensions")
+            {
+                <div class="control-group">
+                    <label>
+                        <span>Token Diameter</span>
+                        <strong>@_preset.DiameterMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                    </label>
+                    <input type="range" min="20" max="100" step="0.5"
+                           value="@_preset.DiameterMm.ToString(CultureInfo.InvariantCulture)"
+                           @oninput="e => UpdatePreset(_preset with { DiameterMm = ParseDouble(e, _preset.DiameterMm) })" />
+                </div>
+
+                <div class="control-group">
+                    <label>
+                        <span>Total Assembled Thickness (2 Halves)</span>
+                        <strong>@_preset.ThicknessMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                    </label>
+                    <input type="range" min="2.4" max="12.0" step="0.2"
+                           data-field="thicknessMm"
+                           value="@_preset.ThicknessMm.ToString(CultureInfo.InvariantCulture)"
+                           @oninput="e => UpdatePreset(_preset with { ThicknessMm = ParseDouble(e, _preset.ThicknessMm) })" />
+                </div>
+
+                <div class="control-group">
+                    <label>
+                        <span>Outer Rim Width</span>
+                        <strong>@_preset.RimWidthMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                    </label>
+                    <input type="range" min="1.0" max="8.0" step="0.2"
+                           value="@_preset.RimWidthMm.ToString(CultureInfo.InvariantCulture)"
+                           @oninput="e => UpdatePreset(_preset with { RimWidthMm = ParseDouble(e, _preset.RimWidthMm) })" />
+                </div>
+
+                <div class="control-group">
+                    <label>
+                        <span>Rim Relief Height (AMS Swap Layer)</span>
+                        <strong>@_preset.RimReliefMm.ToString("F2", CultureInfo.InvariantCulture) mm</strong>
+                    </label>
+                    <input type="range" min="0.2" max="2.5" step="0.1"
+                           data-field="rimReliefMm"
+                           value="@_preset.RimReliefMm.ToString(CultureInfo.InvariantCulture)"
+                           @oninput="e => UpdatePreset(_preset with { RimReliefMm = ParseDouble(e, _preset.RimReliefMm) })" />
+                </div>
+
+                <div class="color-row">
+                    <div class="color-field">
+                        <label for="base-color">Base Filament Preview</label>
+                        <div class="color-picker-wrap">
+                            <input id="base-color" type="color" value="@_preset.BaseColorHex"
+                                   @oninput="e => UpdatePreset(_preset with { BaseColorHex = e.Value?.ToString() ?? _preset.BaseColorHex })" />
+                            <span>@_preset.BaseColorHex</span>
+                        </div>
+                    </div>
+                    <div class="color-field">
+                        <label for="accent-color">Detail Filament Preview</label>
+                        <div class="color-picker-wrap">
+                            <input id="accent-color" type="color" value="@_preset.AccentColorHex"
+                                   @oninput="e => UpdatePreset(_preset with { AccentColorHex = e.Value?.ToString() ?? _preset.AccentColorHex })" />
+                            <span>@_preset.AccentColorHex</span>
+                        </div>
+                    </div>
+                </div>
+            }
+            else if (_activeTab == "front" || _activeTab == "back")
+            {
+                var isFront = _activeTab == "front";
+                var face = isFront ? _preset.FrontFace : _preset.BackFace;
+
+                <div class="face-quick-actions">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-info"
+                            data-action="match-rim-height"
+                            @onclick="() => MatchFaceToRimHeight(isFront)">
+                        Match Rim Height (@_preset.RimReliefMm.ToString("F2", CultureInfo.InvariantCulture) mm)
+                    </button>
+                    @if (!isFront)
+                    {
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                data-action="copy-front-to-back"
+                                @onclick="CopyFrontToBack">
+                            Copy Front to Back
+                        </button>
+                    }
+                </div>
+
+                <div class="control-group">
+                    <label for="top-rim-text">Top Curved Rim Text</label>
+                    <input id="top-rim-text"
+                           type="text"
+                           class="token-input"
+                           maxlength="40"
+                           data-field="topRimText"
+                           placeholder="e.g. NEW WORLD"
+                           value="@face.TopRimText"
+                           @oninput="e => UpdateFace(isFront, face with { TopRimText = e.Value?.ToString() ?? string.Empty })" />
+                </div>
+
+                <div class="control-group">
+                    <label for="bottom-rim-text">Bottom Curved Rim Text</label>
+                    <input id="bottom-rim-text"
+                           type="text"
+                           class="token-input"
+                           maxlength="40"
+                           data-field="bottomRimText"
+                           placeholder="e.g. RIDERS"
+                           value="@face.BottomRimText"
+                           @oninput="e => UpdateFace(isFront, face with { BottomRimText = e.Value?.ToString() ?? string.Empty })" />
+                </div>
+
+                <div class="control-grid-2">
+                    <div class="control-group">
+                        <label>
+                            <span>Text Size</span>
+                            <strong>@face.TextSizeMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                        </label>
+                        <input type="range" min="1.5" max="8.0" step="0.1"
+                               value="@face.TextSizeMm.ToString(CultureInfo.InvariantCulture)"
+                               @oninput="e => UpdateFace(isFront, face with { TextSizeMm = ParseDouble(e, face.TextSizeMm) })" />
+                    </div>
+                    <div class="control-group">
+                        <label>
+                            <span>Text Depth (+ / -)</span>
+                            <strong>@face.TextDepthMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                        </label>
+                        <input type="range" min="-2.0" max="2.5" step="0.1"
+                               data-field="textDepthMm"
+                               value="@face.TextDepthMm.ToString(CultureInfo.InvariantCulture)"
+                               @oninput="e => UpdateFace(isFront, face with { TextDepthMm = ParseDouble(e, face.TextDepthMm) })" />
+                    </div>
+                </div>
+
+                <hr class="token-divider" />
+
+                <label class="token-checkbox">
+                    <input type="checkbox"
+                           checked="@face.Enabled"
+                           @onchange="e => UpdateFace(isFront, face with { Enabled = e.Value is bool b && b })" />
+                    <span>Enable Center Emblem / Artwork</span>
+                </label>
+
+                @if (face.Enabled)
+                {
+                    <div class="control-group">
+                        <label for="builtin-icon-select">Starter Emblem (or Upload Below)</label>
+                        <select id="builtin-icon-select"
+                                class="token-select"
+                                value="@(face.BuiltInIcon ?? string.Empty)"
+                                @onchange="e => OnBuiltInIconChanged(isFront, e.Value?.ToString())">
+                            <option value="">None (Uploaded file only)</option>
+                            <option value="star">Star</option>
+                            <option value="shield">Shield</option>
+                            <option value="gear">Gear</option>
+                        </select>
+                    </div>
+
+                    <div class="control-group">
+                        <label>Upload SVG (&le; 256 KB) or PNG/JPG/WebP (&le; 2 MB)</label>
+                        <div class="upload-row">
+                            <InputFile accept=".svg,.png,.jpg,.jpeg,.webp"
+                                       class="token-file-input"
+                                       OnChange="e => OnArtworkFileSelectedAsync(e, isFront)" />
+                            @if (!string.IsNullOrWhiteSpace(face.AssetFileName))
+                            {
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary"
+                                        @onclick="() => ClearUploadedArtwork(isFront)">
+                                    Clear
+                                </button>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(face.AssetFileName))
+                        {
+                            <div class="upload-caption">Loaded: <code>@face.AssetFileName</code></div>
+                        }
+                    </div>
+
+                    <div class="control-grid-2">
+                        <div class="control-group">
+                            <label>
+                                <span>Artwork Scale</span>
+                                <strong>@($"{face.Scale * 100:F0}%")</strong>
+                            </label>
+                            <input type="range" min="0.20" max="0.95" step="0.05"
+                                   value="@face.Scale.ToString(CultureInfo.InvariantCulture)"
+                                   @oninput="e => UpdateFace(isFront, face with { Scale = ParseDouble(e, face.Scale) })" />
+                        </div>
+
+                        <div class="control-group">
+                            <label>
+                                <span>Artwork Depth</span>
+                                <strong>@face.DepthMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                            </label>
+                            <input type="range"
+                                   min="@(face.UseHeightmap ? "0.0" : "-2.0")"
+                                   max="2.5"
+                                   step="0.1"
+                                   data-field="artworkDepthMm"
+                                   value="@face.DepthMm.ToString(CultureInfo.InvariantCulture)"
+                                   @oninput="e => UpdateFace(isFront, face with { DepthMm = ParseDouble(e, face.DepthMm) })" />
+                        </div>
+                    </div>
+
+                    <div class="control-grid-2">
+                        <label class="token-checkbox">
+                            <input type="checkbox"
+                                   checked="@face.UseHeightmap"
+                                   @onchange="e => OnUseHeightmapChanged(isFront, e.Value is bool b && b)" />
+                            <span>Grayscale Heightmap</span>
+                        </label>
+                        <label class="token-checkbox">
+                            <input type="checkbox"
+                                   checked="@face.InvertHeightmap"
+                                   @onchange="e => UpdateFace(isFront, face with { InvertHeightmap = e.Value is bool b && b })" />
+                            <span>Invert Image</span>
+                        </label>
+                    </div>
+
+                    @if (face.UseHeightmap)
+                    {
+                        <div class="field-hint">Heightmap mode is emboss-only (depth &ge; 0 mm) to keep meshes fast and manifold.</div>
+                    }
+                }
+            }
+            else if (_activeTab == "split")
+            {
+                var split = _preset.SplitBody;
+
+                <label class="token-checkbox">
+                    <input type="checkbox"
+                           data-field="splitEnabled"
+                           checked="@split.Enabled"
+                           @onchange="e => UpdateSplit(split with { Enabled = e.Value is bool b && b })" />
+                    <span>Split-Body Print Mode (Two Flat Z=0 Halves)</span>
+                </label>
+
+                @if (split.Enabled)
+                {
+                    <div class="control-group">
+                        <label>
+                            <span>Alignment Pin Count (0 = Flat Glue Backs)</span>
+                            <strong>@split.PinCount</strong>
+                        </label>
+                        <input type="range" min="0" max="4" step="1"
+                               value="@split.PinCount"
+                               @oninput="e => UpdateSplit(split with { PinCount = ParseInt(e, split.PinCount) })" />
+                    </div>
+
+                    @if (split.PinCount > 0)
+                    {
+                        <div class="control-grid-2">
+                            <div class="control-group">
+                                <label>
+                                    <span>Pin Diameter</span>
+                                    <strong>@split.PinDiameterMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                                </label>
+                                <input type="range" min="2.0" max="6.0" step="0.1"
+                                       value="@split.PinDiameterMm.ToString(CultureInfo.InvariantCulture)"
+                                       @oninput="e => UpdateSplit(split with { PinDiameterMm = ParseDouble(e, split.PinDiameterMm) })" />
+                            </div>
+                            <div class="control-group">
+                                <label>
+                                    <span>Pin Height</span>
+                                    <strong>@split.PinHeightMm.ToString("F1", CultureInfo.InvariantCulture) mm</strong>
+                                </label>
+                                <input type="range" min="0.6" max="4.0" step="0.1"
+                                       value="@split.PinHeightMm.ToString(CultureInfo.InvariantCulture)"
+                                       @oninput="e => UpdateSplit(split with { PinHeightMm = ParseDouble(e, split.PinHeightMm) })" />
+                            </div>
+                        </div>
+
+                        <div class="control-group">
+                            <label>
+                                <span>Socket Clearance Tolerance</span>
+                                <strong>@split.ClearanceToleranceMm.ToString("F2", CultureInfo.InvariantCulture) mm</strong>
+                            </label>
+                            <input type="range" min="0.05" max="0.50" step="0.05"
+                                   value="@split.ClearanceToleranceMm.ToString(CultureInfo.InvariantCulture)"
+                                   @oninput="e => UpdateSplit(split with { ClearanceToleranceMm = ParseDouble(e, split.ClearanceToleranceMm) })" />
+                        </div>
+                    }
+
+                    <div class="control-group">
+                        <label>
+                            <span>Build-Plate Part Spacing</span>
+                            <strong>@split.PartSpacingMm.ToString("F0", CultureInfo.InvariantCulture) mm</strong>
+                        </label>
+                        <input type="range" min="2" max="20" step="1"
+                               value="@split.PartSpacingMm.ToString(CultureInfo.InvariantCulture)"
+                               @oninput="e => UpdateSplit(split with { PartSpacingMm = ParseDouble(e, split.PartSpacingMm) })" />
+                    </div>
+                }
+
+                <div class="safety-summary-card">
+                    <div class="safety-row">
+                        <span>Per-Half Base Thickness</span>
+                        <strong>@safety.HalfBaseHeightMm.ToString("F2", CultureInfo.InvariantCulture) mm</strong>
+                    </div>
+                    <div class="safety-row">
+                        <span>Effective Socket Depth</span>
+                        <strong>@safety.EffectiveSocketDepthMm.ToString("F2", CultureInfo.InvariantCulture) mm</strong>
+                    </div>
+                    <div class="safety-row">
+                        <span>Printable Peg Height</span>
+                        <strong>@safety.EffectivePegHeightMm.ToString("F2", CultureInfo.InvariantCulture) mm</strong>
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(safety.WarningMessage))
+            {
+                <div class="token-safety-warning" role="alert">
+                    @safety.WarningMessage
+                </div>
+            }
+        </div>
+    </aside>
+
+    <section class="widget-card token-viewport-panel">
+        <div class="viewport-toolbar">
+            <div class="view-mode-group">
+                <button type="button"
+                        class="mode-btn @(_viewMode == "plate" && _preset.SplitBody.Enabled ? "active" : "")"
+                        disabled="@(!_preset.SplitBody.Enabled)"
+                        data-view-mode="plate"
+                        @onclick='() => SetViewModeAsync("plate")'>
+                    Build Plate (Z=0)
+                </button>
+                <button type="button"
+                        class="mode-btn @(_viewMode == "assembled" || !_preset.SplitBody.Enabled ? "active" : "")"
+                        data-view-mode="assembled"
+                        @onclick='() => SetViewModeAsync("assembled")'>
+                    Assembled Coin
+                </button>
+            </div>
+
+            <div class="camera-group">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-camera="front" @onclick='() => SetCameraAsync("front")'>Front</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-camera="back" @onclick='() => SetCameraAsync("back")'>Back</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-camera="iso" @onclick='() => SetCameraAsync("iso")'>Iso</button>
+            </div>
+
+            <div class="viewport-stats">
+                @if (_isRebuilding)
+                {
+                    <span>Rebuilding mesh...</span>
+                }
+                else if (_stats is not null)
+                {
+                    <span>@_stats.TriangleCount.ToString("N0") tris • @_stats.RebuildDurationMs ms • @_stats.HalfThicknessMm.ToString("F1", CultureInfo.InvariantCulture) mm/half</span>
+                }
+                else
+                {
+                    <span>Initializing WebGL...</span>
+                }
+            </div>
+        </div>
+
+        <div class="token-viewport-canvas" @ref="_viewportHost"></div>
+
+        <div class="export-bar">
+            @if (_preset.SplitBody.Enabled)
+            {
+                <button type="button"
+                        class="btn btn-primary"
+                        data-export="plate"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => ExportStlAsync("plate")'>
+                    Download Build Plate (.stl)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-info"
+                        data-export="front"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => ExportStlAsync("front")'>
+                    Front Half (.stl)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-info"
+                        data-export="back"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => ExportStlAsync("back")'>
+                    Back Half (.stl)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
+                        data-export="pegs"
+                        disabled="@(!_viewportInitialized || _isRebuilding || !safety.HasUsablePins || _preset.SplitBody.PinCount == 0)"
+                        @onclick='() => ExportStlAsync("pegs")'>
+                    Alignment Pegs (.stl)
+                </button>
+            }
+            else
+            {
+                <button type="button"
+                        class="btn btn-primary"
+                        data-export="combined"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => ExportStlAsync("combined")'>
+                    Download Combined Token (.stl)
+                </button>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private ElementReference _viewportHost;
+    private List<TokenPresetDto> _presets = [];
+    private TokenPresetDto _preset = DashboardApiClient.CreateDefaultTokenPreset();
+    private TokenMeshStats? _stats;
+    private string _activeTab = "dimensions";
+    private string _viewMode = "plate";
+    private bool _viewportInitialized;
+    private bool _isRebuilding;
+    private bool _isSaving;
+    private bool _disposed;
+    private string? _statusMessage;
+    private bool _statusIsError;
+    private CancellationTokenSource? _debounceCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var loaded = await ApiClient.GetTokenPresetsAsync();
+        _presets = loaded.ToList();
+        if (_presets.Count > 0)
+        {
+            _preset = TokenPresetValidator.Normalize(_presets[0]);
+        }
+
+        if (_viewportInitialized)
+        {
+            await TriggerImmediateRebuildAsync();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            _isRebuilding = true;
+            StateHasChanged();
+
+            _stats = await JsInterop.InitializeAsync(_viewportHost, TokenPresetValidator.Normalize(_preset), _viewMode);
+            _viewportInitialized = true;
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"3D viewport failed to initialize: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isRebuilding = false;
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    private void UpdatePreset(TokenPresetDto next)
+    {
+        _preset = TokenPresetValidator.Normalize(next);
+        ScheduleDebouncedRebuild();
+    }
+
+    private void UpdateFace(bool isFront, TokenFaceReliefDto updatedFace)
+    {
+        var next = isFront
+            ? _preset with { FrontFace = updatedFace }
+            : _preset with { BackFace = updatedFace };
+        UpdatePreset(next);
+    }
+
+    private void UpdateSplit(SplitBodyOptionsDto updatedSplit)
+    {
+        UpdatePreset(_preset with { SplitBody = updatedSplit });
+    }
+
+    private void OnPresetNameChanged(ChangeEventArgs e)
+    {
+        _preset = _preset with { Name = e.Value?.ToString() ?? string.Empty };
+    }
+
+    private void MatchFaceToRimHeight(bool isFront)
+    {
+        var face = isFront ? _preset.FrontFace : _preset.BackFace;
+        var updated = face with
+        {
+            TextDepthMm = _preset.RimReliefMm,
+            DepthMm = face.DepthMm < 0 && !face.UseHeightmap ? face.DepthMm : _preset.RimReliefMm
+        };
+        UpdateFace(isFront, updated);
+    }
+
+    private void CopyFrontToBack()
+    {
+        UpdatePreset(_preset with { BackFace = _preset.FrontFace with { } });
+        SetStatus("Copied Front Face text and artwork settings to Back Face.", isError: false);
+    }
+
+    private void OnBuiltInIconChanged(bool isFront, string? icon)
+    {
+        var face = isFront ? _preset.FrontFace : _preset.BackFace;
+        UpdateFace(isFront, face with
+        {
+            BuiltInIcon = string.IsNullOrWhiteSpace(icon) ? null : icon
+        });
+    }
+
+    private void ClearUploadedArtwork(bool isFront)
+    {
+        var face = isFront ? _preset.FrontFace : _preset.BackFace;
+        UpdateFace(isFront, face with
+        {
+            AssetDataUri = null,
+            AssetFileName = null
+        });
+    }
+
+    private void OnUseHeightmapChanged(bool isFront, bool useHeightmap)
+    {
+        var face = isFront ? _preset.FrontFace : _preset.BackFace;
+        var depth = useHeightmap && face.DepthMm < 0 ? Math.Abs(face.DepthMm) : face.DepthMm;
+        UpdateFace(isFront, face with
+        {
+            UseHeightmap = useHeightmap,
+            DepthMm = depth
+        });
+    }
+
+    private async Task OnArtworkFileSelectedAsync(InputFileChangeEventArgs e, bool isFront)
+    {
+        var file = e.File;
+        if (file is null) return;
+
+        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
+        var isSvg = ext == ".svg" || string.Equals(file.ContentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase);
+        var isRaster = ext is ".png" or ".jpg" or ".jpeg" or ".webp" ||
+                       file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+
+        if (!isSvg && !isRaster)
+        {
+            SetStatus($"Unsupported file '{file.Name}'. Upload an SVG, PNG, JPG, or WebP image.", isError: true);
+            return;
+        }
+
+        if (isSvg && file.Size > TokenPresetValidator.MaxSvgBytes)
+        {
+            SetStatus($"SVG '{file.Name}' exceeds the 256 KB limit ({file.Size / 1024} KB). Simplify paths and try again.", isError: true);
+            return;
+        }
+
+        if (!isSvg && file.Size > TokenPresetValidator.MaxRasterUploadBytes)
+        {
+            SetStatus($"Image '{file.Name}' exceeds the 2 MB upload limit.", isError: true);
+            return;
+        }
+
+        try
+        {
+            var maxAllowed = isSvg ? TokenPresetValidator.MaxSvgBytes : TokenPresetValidator.MaxRasterUploadBytes;
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(maxAllowed).CopyToAsync(ms);
+            var bytes = ms.ToArray();
+
+            var mime = isSvg
+                ? "image/svg+xml"
+                : string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType;
+            var rawDataUri = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+
+            var storedDataUri = isSvg
+                ? rawDataUri
+                : await JsInterop.NormalizeRasterDataUriAsync(rawDataUri, TokenPresetValidator.MaxRasterDimensionPx);
+
+            var face = isFront ? _preset.FrontFace : _preset.BackFace;
+            UpdateFace(isFront, face with
+            {
+                Enabled = true,
+                AssetDataUri = storedDataUri,
+                AssetFileName = file.Name
+            });
+            SetStatus($"Loaded '{file.Name}' onto {(isFront ? "Front" : "Back")} Face.", isError: false);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Failed to read '{file.Name}': {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task OnPresetSelectedAsync(ChangeEventArgs e)
+    {
+        var selectedId = e.Value?.ToString();
+        var match = _presets.FirstOrDefault(p => p.Id == selectedId);
+        if (match is not null)
+        {
+            _preset = TokenPresetValidator.Normalize(match);
+            ClearStatus();
+            await TriggerImmediateRebuildAsync();
+        }
+    }
+
+    private async Task CreateNewPresetAsync()
+    {
+        var fresh = DashboardApiClient.CreateDefaultTokenPreset() with
+        {
+            Id = $"preset-{Guid.NewGuid():N}"[..16],
+            Name = $"Custom Token {_presets.Count + 1}"
+        };
+        _presets.Insert(0, fresh);
+        _preset = fresh;
+        SetStatus("Created new unsaved preset. Click 'Save Preset' to store it.", isError: false);
+        await TriggerImmediateRebuildAsync();
+    }
+
+    private async Task SavePresetAsync()
+    {
+        _isSaving = true;
+        ClearStatus();
+        try
+        {
+            var normalized = TokenPresetValidator.Normalize(_preset);
+            var saved = await ApiClient.SaveTokenPresetAsync(normalized);
+            var persisted = saved ?? normalized;
+            _preset = persisted;
+
+            var existingIndex = _presets.FindIndex(p => p.Id == persisted.Id);
+            if (existingIndex >= 0)
+            {
+                _presets[existingIndex] = persisted;
+            }
+            else
+            {
+                _presets.Insert(0, persisted);
+            }
+
+            SetStatus($"Saved preset '{persisted.Name}' to /api/items/tokens.", isError: false);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Failed to save preset: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeleteCurrentPresetAsync()
+    {
+        if (_presets.Count <= 1) return;
+
+        _isSaving = true;
+        ClearStatus();
+        try
+        {
+            var idToDelete = _preset.Id;
+            var deleted = await ApiClient.DeleteTokenPresetAsync(idToDelete);
+            if (!deleted)
+            {
+                SetStatus("Backend rejected preset deletion (check authorization or offline state).", isError: true);
+                return;
+            }
+
+            _presets.RemoveAll(p => p.Id == idToDelete);
+            _preset = _presets.Count > 0
+                ? TokenPresetValidator.Normalize(_presets[0])
+                : DashboardApiClient.CreateDefaultTokenPreset();
+
+            SetStatus("Deleted preset.", isError: false);
+            await TriggerImmediateRebuildAsync();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Failed to delete preset: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task SetViewModeAsync(string mode)
+    {
+        _viewMode = mode;
+        await TriggerImmediateRebuildAsync();
+    }
+
+    private async Task SetCameraAsync(string presetView)
+    {
+        if (!_viewportInitialized) return;
+        try
+        {
+            await JsInterop.SetCameraViewAsync(presetView);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Camera update failed: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task ExportStlAsync(string exportTarget)
+    {
+        if (!_viewportInitialized) return;
+        try
+        {
+            var slug = Slugify(_preset.Name);
+            var fileName = $"{slug}-{exportTarget}.stl";
+            await JsInterop.ExportStlAsync(exportTarget, fileName);
+            SetStatus($"Downloaded {fileName}.", isError: false);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"STL export failed: {ex.Message}", isError: true);
+        }
+    }
+
+    private void ScheduleDebouncedRebuild()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts?.Dispose();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        _ = RunDebouncedRebuildAsync(token);
+    }
+
+    private async Task RunDebouncedRebuildAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(180, token);
+            if (!_disposed && _viewportInitialized)
+            {
+                await TriggerImmediateRebuildAsync(token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task TriggerImmediateRebuildAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed || !_viewportInitialized)
+        {
+            return;
+        }
+
+        _isRebuilding = true;
+        StateHasChanged();
+
+        try
+        {
+            _stats = await JsInterop.UpdateTokenAsync(TokenPresetValidator.Normalize(_preset), _viewMode, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"Mesh rebuild failed: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _isRebuilding = false;
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    private void SetStatus(string message, bool isError)
+    {
+        _statusMessage = message;
+        _statusIsError = isError;
+    }
+
+    private void ClearStatus()
+    {
+        _statusMessage = null;
+        _statusIsError = false;
+    }
+
+    private static double ParseDouble(ChangeEventArgs e, double fallback) =>
+        double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : fallback;
+
+    private static int ParseInt(ChangeEventArgs e, int fallback) =>
+        int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : fallback;
+
+    private static string Slugify(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "token";
+        var chars = name.Trim().ToLowerInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '-')
+            .ToArray();
+        var collapsed = string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        return string.IsNullOrWhiteSpace(collapsed) ? "token" : collapsed;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _debounceCts?.Cancel();
+        _debounceCts?.Dispose();
+        try
+        {
+            await JsInterop.DisposeAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+}
