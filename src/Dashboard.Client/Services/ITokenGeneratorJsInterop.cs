@@ -51,5 +51,7 @@ public interface ITokenGeneratorJsInterop : IAsyncDisposable
 
     ValueTask ExportStlAsync(string exportTarget, string fileName, CancellationToken cancellationToken = default);
 
+    ValueTask Export3MfAsync(string exportTarget, string fileName, CancellationToken cancellationToken = default);
+
     ValueTask<string> NormalizeRasterDataUriAsync(string dataUri, int maxSize, CancellationToken cancellationToken = default);
 }

@@ -55,6 +55,12 @@ public sealed class TokenGeneratorJsInterop : ITokenGeneratorJsInterop
         await module.InvokeVoidAsync("exportStl", cancellationToken, exportTarget, fileName);
     }
 
+    public async ValueTask Export3MfAsync(string exportTarget, string fileName, CancellationToken cancellationToken = default)
+    {
+        var module = await _moduleTask.Value;
+        await module.InvokeVoidAsync("export3Mf", cancellationToken, exportTarget, fileName);
+    }
+
     public async ValueTask<string> NormalizeRasterDataUriAsync(string dataUri, int maxSize, CancellationToken cancellationToken = default)
     {
         var module = await _moduleTask.Value;

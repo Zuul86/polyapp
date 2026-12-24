@@ -8,6 +8,7 @@ import {
     evaluateSafety,
     normalizeRasterDataUri
 } from './tokenGeometryBuilder.js';
+import { buildMultiColor3MfBytes } from './threeMfExporter.js';
 
 const LOCAL_FONT_URL = './fonts/helvetiker_bold.typeface.json';
 const CDN_FONT_URL = 'https://esm.sh/three@0.179.0/examples/fonts/helvetiker_bold.typeface.json';
@@ -32,6 +33,9 @@ let exportMeshes = {
     plate: null,
     combined: null
 };
+
+// Separated color geometries for multi-material 3MF export (owned here; disposed on clearBuiltMeshes)
+let exportColorData = null;
 
 async function ensureFontLoaded() {
     if (loadedFont) return loadedFont;
@@ -82,6 +86,15 @@ function clearBuiltMeshes() {
             disposeObject3D(exportMeshes[key]);
             exportMeshes[key] = null;
         }
+    }
+
+    if (exportColorData) {
+        exportColorData.frontBase?.dispose();
+        exportColorData.frontAccent?.dispose();
+        exportColorData.backBase?.dispose();
+        exportColorData.backAccent?.dispose();
+        exportColorData.pegs?.dispose();
+        exportColorData = null;
     }
 }
 
@@ -316,11 +329,26 @@ export async function updateToken(preset, viewMode = 'plate') {
     }
     exportMeshes.combined.updateMatrixWorld(true);
     const combinedBounds = new THREE.Box3().setFromObject(exportMeshes.combined);
+    const combinedMinZ = Number.isFinite(combinedBounds.min.z) ? combinedBounds.min.z : 0;
     if (Number.isFinite(combinedBounds.min.z)) {
         for (const child of exportMeshes.combined.children) {
-            child.position.z -= combinedBounds.min.z;
+            child.position.z -= combinedMinZ;
         }
     }
+
+    // Store separated Base/Detail geometries for multi-color 3MF export (Bambu Studio / AMS)
+    exportColorData = {
+        baseColorHex: preset.baseColorHex || '#1d70d6',
+        accentColorHex: preset.accentColorHex || '#facc15',
+        offsetX,
+        pegOffsetY,
+        combinedShiftZ: -combinedMinZ,
+        frontBase: frontHalf.baseGeometry ? frontHalf.baseGeometry.clone() : null,
+        frontAccent: frontHalf.accentGeometry ? frontHalf.accentGeometry.clone() : null,
+        backBase: backHalf.baseGeometry ? backHalf.baseGeometry.clone() : null,
+        backAccent: backHalf.accentGeometry ? backHalf.accentGeometry.clone() : null,
+        pegs: pegsGeom ? pegsGeom.clone() : null
+    };
 
     const pegTris = pegsGeom ? Math.floor((pegsGeom.attributes.position.count ?? 0) / 3) : 0;
     const totalTriangles = frontHalf.triangleCount + backHalf.triangleCount + pegTris;
@@ -369,17 +397,99 @@ export function exportStl(exportTarget, fileName) {
     const binaryData = exporter.parse(targetGroup, { binary: true });
 
     const blob = new Blob([binaryData], { type: 'application/octet-stream' });
+    triggerDownload(blob, fileName || `token-${exportTarget}.stl`);
+}
+
+function triggerDownload(blob, fileName) {
     const url = URL.createObjectURL(blob);
     try {
         const link = document.createElement('a');
         link.href = url;
-        link.download = fileName || `token-${exportTarget}.stl`;
+        link.download = fileName;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
     } finally {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+}
+
+export function export3Mf(exportTarget, fileName) {
+    if (!exportColorData) {
+        throw new Error('No 3D geometry available for 3MF export.');
+    }
+
+    const {
+        baseColorHex,
+        accentColorHex,
+        offsetX,
+        pegOffsetY,
+        combinedShiftZ,
+        frontBase,
+        frontAccent,
+        backBase,
+        backAccent,
+        pegs
+    } = exportColorData;
+
+    const makeHalfParts = (prefix, baseGeom, accentGeom, transformFn = null) => {
+        const parts = [];
+        if (baseGeom) {
+            parts.push({ name: `${prefix}_Base`, geometry: baseGeom, materialIndex: 0, transformFn });
+        }
+        if (accentGeom) {
+            parts.push({ name: `${prefix}_Detail`, geometry: accentGeom, materialIndex: 1, transformFn });
+        }
+        return parts;
+    };
+
+    const assemblies = [];
+    if (exportTarget === 'plate') {
+        assemblies.push({
+            name: 'Front_Half',
+            offset: [-offsetX, 0, 0],
+            parts: makeHalfParts('Front', frontBase, frontAccent)
+        });
+        assemblies.push({
+            name: 'Back_Half',
+            offset: [offsetX, 0, 0],
+            parts: makeHalfParts('Back', backBase, backAccent)
+        });
+        if (pegs) {
+            assemblies.push({
+                name: 'Alignment_Pegs',
+                offset: [0, pegOffsetY, 0],
+                parts: [{ name: 'Alignment_Pegs', geometry: pegs, materialIndex: 0 }]
+            });
+        }
+    } else if (exportTarget === 'front') {
+        assemblies.push({
+            name: 'Front_Half',
+            parts: makeHalfParts('Front', frontBase, frontAccent)
+        });
+    } else if (exportTarget === 'back') {
+        assemblies.push({
+            name: 'Back_Half',
+            parts: makeHalfParts('Back', backBase, backAccent)
+        });
+    } else if (exportTarget === 'combined') {
+        const frontShift = (x, y, z) => [x, y, z - 0.01 + combinedShiftZ];
+        // Flip Back Half 180° around Y: (x, y, z) -> (-x, y, -z)
+        const backFlipShift = (x, y, z) => [-x, y, -z + 0.01 + combinedShiftZ];
+        assemblies.push({
+            name: 'Combined_Token',
+            parts: [
+                ...makeHalfParts('Front', frontBase, frontAccent, frontShift),
+                ...makeHalfParts('Back', backBase, backAccent, backFlipShift)
+            ]
+        });
+    } else {
+        throw new Error(`Unsupported 3MF export target '${exportTarget}'.`);
+    }
+
+    const bytes = buildMultiColor3MfBytes({ baseColorHex, accentColorHex, assemblies });
+    const blob = new Blob([bytes], { type: 'model/3mf' });
+    triggerDownload(blob, fileName || `token-${exportTarget}.3mf`);
 }
 
 export async function normalizeRasterImage(dataUri, maxSize = 256) {

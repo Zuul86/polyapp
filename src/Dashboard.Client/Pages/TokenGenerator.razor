@@ -467,37 +467,67 @@
             {
                 <button type="button"
                         class="btn btn-primary"
+                        data-export-3mf="plate"
+                        title="Multi-color 3MF with separate Base &amp; Detail parts for Bambu Studio / AMS"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => Export3MfAsync("plate")'>
+                    Download Multi-Color Plate (.3mf)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-info"
+                        data-export-3mf="front"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => Export3MfAsync("front")'>
+                    Front (.3mf)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-info"
+                        data-export-3mf="back"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => Export3MfAsync("back")'>
+                    Back (.3mf)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
                         data-export="plate"
                         disabled="@(!_viewportInitialized || _isRebuilding)"
                         @onclick='() => ExportStlAsync("plate")'>
-                    Download Build Plate (.stl)
+                    Plate (.stl)
                 </button>
                 <button type="button"
-                        class="btn btn-outline-info"
+                        class="btn btn-outline-secondary"
                         data-export="front"
                         disabled="@(!_viewportInitialized || _isRebuilding)"
                         @onclick='() => ExportStlAsync("front")'>
-                    Front Half (.stl)
+                    Front (.stl)
                 </button>
                 <button type="button"
-                        class="btn btn-outline-info"
+                        class="btn btn-outline-secondary"
                         data-export="back"
                         disabled="@(!_viewportInitialized || _isRebuilding)"
                         @onclick='() => ExportStlAsync("back")'>
-                    Back Half (.stl)
+                    Back (.stl)
                 </button>
                 <button type="button"
                         class="btn btn-outline-secondary"
                         data-export="pegs"
                         disabled="@(!_viewportInitialized || _isRebuilding || !safety.HasUsablePins || _preset.SplitBody.PinCount == 0)"
                         @onclick='() => ExportStlAsync("pegs")'>
-                    Alignment Pegs (.stl)
+                    Pegs (.stl)
                 </button>
             }
             else
             {
                 <button type="button"
                         class="btn btn-primary"
+                        data-export-3mf="combined"
+                        title="Multi-color 3MF with separate Base &amp; Detail parts for Bambu Studio / AMS"
+                        disabled="@(!_viewportInitialized || _isRebuilding)"
+                        @onclick='() => Export3MfAsync("combined")'>
+                    Download Multi-Color Token (.3mf)
+                </button>
+                <button type="button"
+                        class="btn btn-outline-secondary"
                         data-export="combined"
                         disabled="@(!_viewportInitialized || _isRebuilding)"
                         @onclick='() => ExportStlAsync("combined")'>
@@ -841,6 +871,22 @@
         catch (Exception ex)
         {
             SetStatus($"STL export failed: {ex.Message}", isError: true);
+        }
+    }
+
+    private async Task Export3MfAsync(string exportTarget)
+    {
+        if (!_viewportInitialized) return;
+        try
+        {
+            var slug = Slugify(_preset.Name);
+            var fileName = $"{slug}-{exportTarget}.3mf";
+            await JsInterop.Export3MfAsync(exportTarget, fileName);
+            SetStatus($"Downloaded multi-color {fileName} (ready for Bambu Studio / AMS).", isError: false);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"3MF export failed: {ex.Message}", isError: true);
         }
     }
 

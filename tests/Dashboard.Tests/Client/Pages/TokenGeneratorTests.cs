@@ -19,6 +19,7 @@ public sealed class TokenGeneratorTests : BunitContext
         public List<(TokenPresetDto Preset, string ViewMode)> UpdateCalls { get; } = [];
         public List<string> CameraViews { get; } = [];
         public List<(string Target, string FileName)> ExportCalls { get; } = [];
+        public List<(string Target, string FileName)> Export3MfCalls { get; } = [];
         public List<(string DataUri, int MaxSize)> NormalizedImages { get; } = [];
         public bool Disposed { get; private set; }
 
@@ -50,6 +51,12 @@ public sealed class TokenGeneratorTests : BunitContext
         public ValueTask ExportStlAsync(string exportTarget, string fileName, CancellationToken cancellationToken = default)
         {
             ExportCalls.Add((exportTarget, fileName));
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask Export3MfAsync(string exportTarget, string fileName, CancellationToken cancellationToken = default)
+        {
+            Export3MfCalls.Add((exportTarget, fileName));
             return ValueTask.CompletedTask;
         }
 
@@ -229,6 +236,14 @@ public sealed class TokenGeneratorTests : BunitContext
         var cut = Render<TokenGenerator>();
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("button[data-export='plate']")));
 
+        cut.Find("button[data-export-3mf='plate']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var export3Mf = Assert.Single(js.Export3MfCalls);
+            Assert.Equal("plate", export3Mf.Target);
+            Assert.EndsWith("-plate.3mf", export3Mf.FileName);
+        });
+
         cut.Find("button[data-tab='split']").Click();
         cut.Find("input[data-field='splitEnabled']").Change(false);
 
@@ -236,6 +251,7 @@ public sealed class TokenGeneratorTests : BunitContext
         {
             Assert.Empty(cut.FindAll("button[data-export='plate']"));
             Assert.Single(cut.FindAll("button[data-export='combined']"));
+            Assert.Single(cut.FindAll("button[data-export-3mf='combined']"));
         });
 
         cut.Find("button[data-export='combined']").Click();

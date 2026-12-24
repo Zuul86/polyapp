@@ -37,6 +37,7 @@ public sealed class TokenGeneratorJsInteropTests : BunitContext
         var moduleInterop = JSInterop.SetupModule("./js/tokenGeneratorInterop.js");
         moduleInterop.SetupVoid("setCameraView", "front").SetVoidResult();
         moduleInterop.SetupVoid("exportStl", "plate", "coin-plate.stl").SetVoidResult();
+        moduleInterop.SetupVoid("export3Mf", "plate", "coin-plate.3mf").SetVoidResult();
         moduleInterop.Setup<string>("normalizeRasterImage", "data:image/png;base64,AAA", 256)
             .SetResult("data:image/png;base64,BBB");
         moduleInterop.SetupVoid("dispose").SetVoidResult();
@@ -45,11 +46,13 @@ public sealed class TokenGeneratorJsInteropTests : BunitContext
 
         await interop.SetCameraViewAsync("front");
         await interop.ExportStlAsync("plate", "coin-plate.stl");
+        await interop.Export3MfAsync("plate", "coin-plate.3mf");
         var normalized = await interop.NormalizeRasterDataUriAsync("data:image/png;base64,AAA", 256);
 
         Assert.Equal("data:image/png;base64,BBB", normalized);
         moduleInterop.VerifyInvoke("setCameraView");
         moduleInterop.VerifyInvoke("exportStl");
+        moduleInterop.VerifyInvoke("export3Mf");
         moduleInterop.VerifyInvoke("normalizeRasterImage");
     }
 
