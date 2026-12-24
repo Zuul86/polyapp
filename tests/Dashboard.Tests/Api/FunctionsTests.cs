@@ -176,6 +176,29 @@ public sealed class FunctionsTests
     }
 
     [Fact]
+    public async Task UserItemsFunctions_UpsertGetAndDelete_ReturnBadRequest_ForInvalidRowKeyCharacter()
+    {
+        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+
+        var fn = new UserItemsFunctions(
+            new InMemoryUserItemsRepository(),
+            new ApiAuthGuard(),
+            NullLogger<UserItemsFunctions>.Instance);
+
+        var upsertResult = await fn.UpsertAsync(
+            CreateRequest(body: """{"id":"bad#key","title":"Invalid","url":"https://example.com"}"""),
+            PartitionKeys.Widgets,
+            CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(upsertResult);
+
+        var getResult = await fn.GetByIdAsync(CreateRequest(), PartitionKeys.Widgets, "bad#key", CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(getResult);
+
+        var deleteResult = await fn.DeleteAsync(CreateRequest(), PartitionKeys.Widgets, "bad#key", CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(deleteResult);
+    }
+
+    [Fact]
     public async Task PrintMonitorFunctions_GetStatusAsync_SeparatesCurrentFromRecentJobs()
     {
         var fn = new PrintMonitorFunctions(
