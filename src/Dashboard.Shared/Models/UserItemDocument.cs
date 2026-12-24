@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Dashboard.Shared.Models;
 
 /// <summary>
-/// Well-known partition keys for the Cosmos DB <c>UserItems</c> container in <c>DashboardDb</c>.
+/// Well-known partition keys for the Azure Table Storage <c>UserItems</c> table.
 /// </summary>
 public static class PartitionKeys
 {
@@ -20,9 +20,9 @@ public static class PartitionKeys
 }
 
 /// <summary>
-/// Base contract for documents stored in the Cosmos DB <c>UserItems</c> container.
+/// Base contract for documents stored in the Azure Table Storage <c>UserItems</c> table.
 /// </summary>
-public abstract record CosmosDocument
+public abstract record UserItemDocument
 {
     [JsonPropertyName("id")]
     public string Id { get; init; } = Guid.NewGuid().ToString("N");

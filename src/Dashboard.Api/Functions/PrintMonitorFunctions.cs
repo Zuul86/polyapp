@@ -78,7 +78,6 @@ public sealed class PrintMonitorFunctions(
 
         var now = DateTimeOffset.UtcNow;
 
-        // 1. Always upsert the live state document ("print-latest")
         var liveSnapshot = incoming with
         {
             Id = LatestStatusDocumentId,
@@ -86,10 +85,6 @@ public sealed class PrintMonitorFunctions(
             UpdatedAtUtc = now
         };
 
-        using var liveDoc = JsonDocument.Parse(JsonSerializer.Serialize(liveSnapshot));
-        await repository.UpsertAsync(PartitionKeys.PrintHistory, liveDoc.RootElement, cancellationToken);
-
-        // 2. Also record a history entry if a custom id was supplied or the job finished/started
         var historyId = !string.IsNullOrWhiteSpace(incoming.Id) &&
                         !string.Equals(incoming.Id, LatestStatusDocumentId, StringComparison.OrdinalIgnoreCase)
             ? incoming.Id
@@ -102,8 +97,28 @@ public sealed class PrintMonitorFunctions(
             UpdatedAtUtc = now
         };
 
-        using var historyDoc = JsonDocument.Parse(JsonSerializer.Serialize(historyEntry));
-        await repository.UpsertAsync(PartitionKeys.PrintHistory, historyDoc.RootElement, cancellationToken);
+        var liveJson = JsonSerializer.Serialize(liveSnapshot);
+        var historyJson = JsonSerializer.Serialize(historyEntry);
+
+        try
+        {
+            UserItemStorageHelper.ValidateRowKey(historyId);
+            UserItemStorageHelper.ValidatePayloadLength(liveJson, nameof(req));
+            UserItemStorageHelper.ValidatePayloadLength(historyJson, nameof(req));
+
+            using var liveDoc = JsonDocument.Parse(liveJson);
+            using var historyDoc = JsonDocument.Parse(historyJson);
+
+            // 1. Always upsert the live state document ("print-latest")
+            await repository.UpsertAsync(PartitionKeys.PrintHistory, liveDoc.RootElement, cancellationToken);
+
+            // 2. Also record a history entry
+            await repository.UpsertAsync(PartitionKeys.PrintHistory, historyDoc.RootElement, cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return new BadRequestObjectResult(new { error = ex.Message });
+        }
 
         logger.LogInformation(
             "Updated Bambu A1 status: State={State}, Job={JobName}, Progress={Progress}%",

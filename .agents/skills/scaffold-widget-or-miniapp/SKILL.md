@@ -1,7 +1,7 @@
 ---
 name: scaffold-widget-or-miniapp
 description: >-
-  Use this skill when adding a new Dashboard Widget, Cosmos DB partition/DTO
+  Use this skill when adding a new Dashboard Widget, Azure Table Storage partition/DTO
   contract, Azure Function endpoint, or client-side Mini-App page (including
   JavaScript ES module interop) in MiniAppHub.
 ---
@@ -12,9 +12,9 @@ Follow these steps to add a new widget or mini-app cleanly across all three proj
 
 ## 1. Define Shared Contracts (`src/Dashboard.Shared`)
 
-1. If the feature persists items in Cosmos DB `UserItems`, check or add the partition key constant in [CosmosDocument.cs](../../../src/Dashboard.Shared/Models/CosmosDocument.cs) (`PartitionKeys`) and update `PartitionKeys.IsValid(...)`.
-2. Create the DTO class in `src/Dashboard.Shared/Models/`:
-   - Inherit from `CosmosDocument` if stored in `UserItems`.
+1. If the feature persists items in Azure Table Storage `UserItems`, check or add the partition key constant in [UserItemDocument.cs](../../../src/Dashboard.Shared/Models/UserItemDocument.cs) (`PartitionKeys`) and update `PartitionKeys.All`.
+2. Create the DTO record in `src/Dashboard.Shared/Models/`:
+   - Inherit from `UserItemDocument` if stored in `UserItems`.
    - Override `PartitionKey { get; set; } = PartitionKeys.<YourPartition>;`.
    - Annotate properties with `[JsonPropertyName("camelCaseName")]` (`System.Text.Json.Serialization`).
 
@@ -26,7 +26,7 @@ Follow these steps to add a new widget or mini-app cleanly across all three proj
    - Add a new function class under `src/Dashboard.Api/Functions/` injecting `IUserItemsRepository` and `IConfiguration`.
    - Guard mutating operations with `ApiAuthGuard.IsAuthorizedForMutation(req, _configuration)`.
 3. **In-Memory Development Seed Data**:
-   - Update `SeedDefaults()` in [InMemoryUserItemsRepository.cs](../../../src/Dashboard.Api/Services/InMemoryUserItemsRepository.cs) so local development works out of the box without requiring a live Cosmos DB connection string.
+   - Update `SeedDefaults()` in [InMemoryUserItemsRepository.cs](../../../src/Dashboard.Api/Services/InMemoryUserItemsRepository.cs) so local development works out of the box without requiring `TableStorageConnectionString`.
 
 ## 3. Add Client API Methods (`src/Dashboard.Client/Services`)
 

@@ -91,7 +91,7 @@ public sealed record SplitBodyOptionsDto
 /// <summary>
 /// Parametric 3D token preset stored under partitionKey <c>"tokens"</c>.
 /// </summary>
-public sealed record TokenPresetDto : CosmosDocument
+public sealed record TokenPresetDto : UserItemDocument
 {
     [JsonPropertyName("partitionKey")]
     public override string PartitionKey { get; init; } = PartitionKeys.Tokens;

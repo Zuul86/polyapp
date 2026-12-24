@@ -1,12 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Dashboard.Shared.Models;
 
 namespace Dashboard.Api.Services;
 
 /// <summary>
-/// Thread-safe in-memory implementation of <see cref="IUserItemsRepository"/> used when <c>CosmosDbConnectionString</c> is not configured.
+/// Thread-safe in-memory implementation of <see cref="IUserItemsRepository"/> used when <c>TableStorageConnectionString</c> is not configured.
 /// </summary>
 public sealed class InMemoryUserItemsRepository : IUserItemsRepository
 {
@@ -26,12 +25,9 @@ public sealed class InMemoryUserItemsRepository : IUserItemsRepository
         var normalizedPk = partitionKey.ToLowerInvariant();
         var items = _store
             .Where(kvp => string.Equals(kvp.Key.PartitionKey, normalizedPk, StringComparison.OrdinalIgnoreCase))
-            .Select(kvp => ParseClone(kvp.Value))
-            .OrderBy(el => el.TryGetProperty("sortOrder", out var sortProp) && sortProp.TryGetInt32(out var sortVal) ? sortVal : int.MaxValue)
-            .ThenByDescending(el => el.TryGetProperty("updatedAtUtc", out var updatedProp) ? updatedProp.GetString() : string.Empty)
-            .ToList();
+            .Select(kvp => UserItemStorageHelper.ParseClone(kvp.Value));
 
-        return Task.FromResult<IReadOnlyList<JsonElement>>(items);
+        return Task.FromResult(UserItemStorageHelper.OrderItems(items));
     }
 
     public Task<JsonElement?> GetByIdAsync(
@@ -39,10 +35,12 @@ public sealed class InMemoryUserItemsRepository : IUserItemsRepository
         string id,
         CancellationToken cancellationToken = default)
     {
+        UserItemStorageHelper.ValidateRowKey(id);
+
         var key = (partitionKey.ToLowerInvariant(), id);
         if (_store.TryGetValue(key, out var rawJson))
         {
-            return Task.FromResult<JsonElement?>(ParseClone(rawJson));
+            return Task.FromResult<JsonElement?>(UserItemStorageHelper.ParseClone(rawJson));
         }
 
         return Task.FromResult<JsonElement?>(null);
@@ -54,9 +52,9 @@ public sealed class InMemoryUserItemsRepository : IUserItemsRepository
         CancellationToken cancellationToken = default)
     {
         var normalizedPk = partitionKey.ToLowerInvariant();
-        var normalizedJson = NormalizeDocumentJson(normalizedPk, item, out var id);
+        var normalizedJson = UserItemStorageHelper.NormalizeDocumentJson(normalizedPk, item, out var id, out _);
         _store[(normalizedPk, id)] = normalizedJson;
-        return Task.FromResult(ParseClone(normalizedJson));
+        return Task.FromResult(UserItemStorageHelper.ParseClone(normalizedJson));
     }
 
     public Task<bool> DeleteAsync(
@@ -64,35 +62,10 @@ public sealed class InMemoryUserItemsRepository : IUserItemsRepository
         string id,
         CancellationToken cancellationToken = default)
     {
+        UserItemStorageHelper.ValidateRowKey(id);
+
         var removed = _store.TryRemove((partitionKey.ToLowerInvariant(), id), out _);
         return Task.FromResult(removed);
-    }
-
-    internal static string NormalizeDocumentJson(string partitionKey, JsonElement item, out string id)
-    {
-        var node = JsonNode.Parse(item.GetRawText()) as JsonObject
-                   ?? throw new InvalidOperationException("Document payload must be a JSON object.");
-
-        if (node["id"] is JsonValue idVal && idVal.TryGetValue<string>(out var existingId) && !string.IsNullOrWhiteSpace(existingId))
-        {
-            id = existingId;
-        }
-        else
-        {
-            id = Guid.NewGuid().ToString("N");
-            node["id"] = id;
-        }
-
-        node["partitionKey"] = partitionKey;
-        node["updatedAtUtc"] = DateTimeOffset.UtcNow.ToString("O");
-
-        return node.ToJsonString();
-    }
-
-    private static JsonElement ParseClone(string json)
-    {
-        using var doc = JsonDocument.Parse(json);
-        return doc.RootElement.Clone();
     }
 
     private void SeedDefaults()
@@ -149,10 +122,10 @@ public sealed class InMemoryUserItemsRepository : IUserItemsRepository
             },
             new WidgetConfigDto
             {
-                Id = "widget-cosmos-explorer",
-                Title = "Cosmos DB Data Explorer",
-                Description = "Inspect UserItems partitions (tokens, widgets, print-history) in Azure Portal.",
-                Url = "https://cosmos.azure.com",
+                Id = "widget-storage-explorer",
+                Title = "Azure Storage Explorer",
+                Description = "Inspect UserItems table partitions (tokens, widgets, print-history) in Azure Portal.",
+                Url = "https://portal.azure.com",
                 Icon = "bi-database-lock",
                 Category = "Cloud Infra",
                 IsPrivate = true,

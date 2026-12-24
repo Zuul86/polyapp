@@ -5,7 +5,7 @@ namespace Dashboard.Shared.Models;
 /// <summary>
 /// Configuration for a Quick-Launcher tile or dashboard widget stored under partitionKey <c>"widgets"</c>.
 /// </summary>
-public sealed record WidgetConfigDto : CosmosDocument
+public sealed record WidgetConfigDto : UserItemDocument
 {
     [JsonPropertyName("partitionKey")]
     public override string PartitionKey { get; init; } = PartitionKeys.Widgets;

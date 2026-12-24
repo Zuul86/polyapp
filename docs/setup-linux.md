@@ -78,7 +78,7 @@ Copy the committed sample file to `src/Dashboard.Api/local.settings.json` (which
 cp src/Dashboard.Api/local.settings.sample.json src/Dashboard.Api/local.settings.json
 ```
 
-Fill in optional keys (`CosmosDbConnectionString`, `DashboardApiKey`, `BambuWebhookSecret`, `Auth0__Authority`, `APPLICATIONINSIGHTS_CONNECTION_STRING`) only if you need them; the API defaults to the in-memory repository and Azurite (`UseDevelopmentStorage=true`).
+Fill in optional keys (`TableStorageConnectionString`, `TableStorageTableName`, `DashboardApiKey`, `BambuWebhookSecret`, `Auth0__Authority`, `APPLICATIONINSIGHTS_CONNECTION_STRING`) only if you need them; leave `TableStorageConnectionString` blank for pre-seeded in-memory data, or set it to `UseDevelopmentStorage=true` to persist to Azurite Table Storage on port `10002`.
 
 ## 5. Verify Installation & Build
 

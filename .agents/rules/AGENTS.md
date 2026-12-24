@@ -8,7 +8,7 @@ trigger: always_on
 
 - Before planning or implementing architectural changes, new widgets, or new mini-apps, read the documentation in [docs/README.md](../../docs/README.md):
   - [docs/architecture.md](../../docs/architecture.md) — System architecture, project boundaries, and authentication model.
-  - [docs/api-and-data-model.md](../../docs/api-and-data-model.md) — Azure Functions HTTP endpoints, DTO contracts, and Cosmos DB `UserItems` partition schema.
+  - [docs/api-and-data-model.md](../../docs/api-and-data-model.md) — Azure Functions HTTP endpoints, DTO contracts, and Azure Table Storage `UserItems` partition schema.
   - [docs/adding-mini-apps-and-widgets.md](../../docs/adding-mini-apps-and-widgets.md) — Playbook for adding new dashboard widgets, mini-app routes, and Blazor JS Interop modules.
   - [docs/local-dev-and-ci.md](../../docs/local-dev-and-ci.md) — Native toolchain, Azurite, VS Code tasks/launch configuration, and CI/CD pipelines.
   - [docs/setup-windows.md](../../docs/setup-windows.md) / [docs/setup-linux.md](../../docs/setup-linux.md) — Native OS setup guides.

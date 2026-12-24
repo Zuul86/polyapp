@@ -179,4 +179,17 @@ public sealed class SharedModelsTests
         Assert.Equal("InMemoryFallback", roundTripped.StorageMode);
         Assert.Equal(123, roundTripped.UptimeSeconds);
     }
+
+    [Fact]
+    public void PersistedDtos_InheritFromUserItemDocument_WithExpectedBaseProperties()
+    {
+        UserItemDocument widget = new WidgetConfigDto { Title = "Tile", Url = "https://example.com" };
+        UserItemDocument token = new TokenPresetDto { Name = "Coin" };
+        UserItemDocument print = new PrintStatusDto();
+
+        Assert.Equal(PartitionKeys.Widgets, widget.PartitionKey);
+        Assert.Equal(PartitionKeys.Tokens, token.PartitionKey);
+        Assert.Equal(PartitionKeys.PrintHistory, print.PartitionKey);
+        Assert.False(string.IsNullOrWhiteSpace(widget.Id));
+    }
 }

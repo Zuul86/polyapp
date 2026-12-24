@@ -23,7 +23,7 @@ public sealed record FilamentSlotDto
 /// <summary>
 /// Represents a Bambu Lab A1 print status snapshot or print history log entry stored under partitionKey <c>"print-history"</c>.
 /// </summary>
-public sealed record PrintStatusDto : CosmosDocument
+public sealed record PrintStatusDto : UserItemDocument
 {
     [JsonPropertyName("partitionKey")]
     public override string PartitionKey { get; init; } = PartitionKeys.PrintHistory;

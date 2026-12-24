@@ -1,7 +1,7 @@
+using Azure.Data.Tables;
 using Azure.Monitor.OpenTelemetry.Exporter;
 using Dashboard.Api.Auth;
 using Dashboard.Api.Services;
-using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Azure.Functions.Worker.OpenTelemetry;
@@ -15,15 +15,17 @@ builder.ConfigureFunctionsWebApplication();
 
 builder.Services.AddSingleton<ApiAuthGuard>();
 
-var cosmosConnectionString = Environment.GetEnvironmentVariable("CosmosDbConnectionString");
-if (!string.IsNullOrWhiteSpace(cosmosConnectionString))
+var tableStorageConnectionString = Environment.GetEnvironmentVariable("TableStorageConnectionString");
+if (!string.IsNullOrWhiteSpace(tableStorageConnectionString))
 {
-    builder.Services.AddSingleton(_ => new CosmosClient(cosmosConnectionString, new CosmosClientOptions
+    var tableName = Environment.GetEnvironmentVariable("TableStorageTableName");
+    if (string.IsNullOrWhiteSpace(tableName))
     {
-        ApplicationName = "MiniAppHub.Dashboard.Api",
-        ConnectionMode = ConnectionMode.Gateway
-    }));
-    builder.Services.AddSingleton<IUserItemsRepository, CosmosUserItemsRepository>();
+        tableName = TableStorageUserItemsRepository.DefaultTableName;
+    }
+
+    builder.Services.AddSingleton(_ => new TableClient(tableStorageConnectionString, tableName));
+    builder.Services.AddSingleton<IUserItemsRepository, TableStorageUserItemsRepository>();
 }
 else
 {

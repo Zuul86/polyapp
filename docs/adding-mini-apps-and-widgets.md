@@ -11,9 +11,9 @@ Dashboard widgets live in `src/Dashboard.Client/Components/Widgets/` and are ren
 ### Step-by-Step Checklist
 1. **Shared DTO (`src/Dashboard.Shared/Models/`)**:
    - Create or update a DTO in `src/Dashboard.Shared/Models/`.
-   - If persisted in `UserItems`, inherit from [CosmosDocument](../src/Dashboard.Shared/Models/CosmosDocument.cs) and set `PartitionKey` to an existing or new constant in `PartitionKeys`.
+   - If persisted in `UserItems`, inherit from [UserItemDocument](../src/Dashboard.Shared/Models/UserItemDocument.cs) and set `PartitionKey` to an existing or new constant in `PartitionKeys`.
 2. **Backend Endpoint & Seed Data (`src/Dashboard.Api/`)**:
-   - If using standard CRUD on a `UserItems` partition, [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs) handles `GET`, `POST`, and `DELETE` automatically once the partition key is registered in `PartitionKeys.IsValid`.
+   - If using standard CRUD on a `UserItems` partition, [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs) handles `GET`, `POST`, `PUT`, and `DELETE` automatically once the partition key is registered in `PartitionKeys.All`.
    - Add default seed items in `SeedDefaults()` inside [InMemoryUserItemsRepository.cs](../src/Dashboard.Api/Services/InMemoryUserItemsRepository.cs).
 3. **Typed Client Method (`src/Dashboard.Client/Services/DashboardApiClient.cs`)**:
    - Add `Get...Async` / `Save...Async` / `Delete...Async` methods to [DashboardApiClient.cs](../src/Dashboard.Client/Services/DashboardApiClient.cs).

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Dashboard.Api.Services;
 
 /// <summary>
-/// Abstraction over the Cosmos DB <c>UserItems</c> container (partitioned by <c>/partitionKey</c>).
+/// Abstraction over the Azure Table Storage <c>UserItems</c> table (partitioned by <c>PartitionKey</c>).
 /// </summary>
 public interface IUserItemsRepository
 {

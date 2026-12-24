@@ -52,13 +52,20 @@ public sealed class UserItemsFunctions(
             return new BadRequestObjectResult(new { error = $"Invalid partitionKey '{partitionKey}'." });
         }
 
-        var item = await repository.GetByIdAsync(partitionKey, id, cancellationToken);
-        if (item is null)
+        try
         {
-            return new NotFoundObjectResult(new { error = $"Item '{id}' not found in partition '{partitionKey}'." });
-        }
+            var item = await repository.GetByIdAsync(partitionKey, id, cancellationToken);
+            if (item is null)
+            {
+                return new NotFoundObjectResult(new { error = $"Item '{id}' not found in partition '{partitionKey}'." });
+            }
 
-        return new OkObjectResult(item.Value);
+            return new OkObjectResult(item.Value);
+        }
+        catch (ArgumentException ex)
+        {
+            return new BadRequestObjectResult(new { error = ex.Message });
+        }
     }
 
     [Function("UpsertUserItem")]
@@ -94,9 +101,16 @@ public sealed class UserItemsFunctions(
                 return new BadRequestObjectResult(new { error = "Request body must be a JSON object." });
             }
 
-            var saved = await repository.UpsertAsync(partitionKey, doc.RootElement, cancellationToken);
-            logger.LogInformation("Upserted item in partition {PartitionKey}", partitionKey);
-            return new OkObjectResult(saved);
+            try
+            {
+                var saved = await repository.UpsertAsync(partitionKey, doc.RootElement, cancellationToken);
+                logger.LogInformation("Upserted item in partition {PartitionKey}", partitionKey);
+                return new OkObjectResult(saved);
+            }
+            catch (ArgumentException ex)
+            {
+                return new BadRequestObjectResult(new { error = ex.Message });
+            }
         }
     }
 
@@ -117,13 +131,20 @@ public sealed class UserItemsFunctions(
             return new ObjectResult(new { error = denialReason }) { StatusCode = StatusCodes.Status401Unauthorized };
         }
 
-        var deleted = await repository.DeleteAsync(partitionKey, id, cancellationToken);
-        if (!deleted)
+        try
         {
-            return new NotFoundObjectResult(new { error = $"Item '{id}' not found in partition '{partitionKey}'." });
-        }
+            var deleted = await repository.DeleteAsync(partitionKey, id, cancellationToken);
+            if (!deleted)
+            {
+                return new NotFoundObjectResult(new { error = $"Item '{id}' not found in partition '{partitionKey}'." });
+            }
 
-        logger.LogInformation("Deleted item {Id} from partition {PartitionKey}", id, partitionKey);
-        return new NoContentResult();
+            logger.LogInformation("Deleted item {Id} from partition {PartitionKey}", id, partitionKey);
+            return new NoContentResult();
+        }
+        catch (ArgumentException ex)
+        {
+            return new BadRequestObjectResult(new { error = ex.Message });
+        }
     }
 }

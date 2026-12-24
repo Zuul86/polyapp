@@ -176,6 +176,50 @@ public sealed class FunctionsTests
     }
 
     [Fact]
+    public async Task UserItemsFunctions_UpsertGetAndDelete_ReturnBadRequest_ForInvalidRowKeyCharacter()
+    {
+        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+
+        var fn = new UserItemsFunctions(
+            new InMemoryUserItemsRepository(),
+            new ApiAuthGuard(),
+            NullLogger<UserItemsFunctions>.Instance);
+
+        var upsertResult = await fn.UpsertAsync(
+            CreateRequest(body: """{"id":"bad#key","title":"Invalid","url":"https://example.com"}"""),
+            PartitionKeys.Widgets,
+            CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(upsertResult);
+
+        var getResult = await fn.GetByIdAsync(CreateRequest(), PartitionKeys.Widgets, "bad#key", CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(getResult);
+
+        var deleteResult = await fn.DeleteAsync(CreateRequest(), PartitionKeys.Widgets, "bad#key", CancellationToken.None);
+        Assert.IsType<BadRequestObjectResult>(deleteResult);
+    }
+
+    [Fact]
+    public async Task UserItemsFunctions_UpsertAsync_ReturnsBadRequest_ForOversizedPayload()
+    {
+        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+
+        var tableClient = new TableStorageUserItemsRepositoryTests.FakeTableClient();
+        using var repo = new TableStorageUserItemsRepository(tableClient);
+        var fn = new UserItemsFunctions(
+            repo,
+            new ApiAuthGuard(),
+            NullLogger<UserItemsFunctions>.Instance);
+
+        var oversized = new string('X', (TableStorageUserItemsRepository.MaxChunkChars * TableStorageUserItemsRepository.MaxChunkCount) + 100);
+        var body = JsonSerializer.Serialize(new { id = "preset-too-big", blob = oversized });
+
+        var result = await fn.UpsertAsync(CreateRequest(body: body), PartitionKeys.Tokens, CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(0, tableClient.UpsertCalls);
+    }
+
+    [Fact]
     public async Task PrintMonitorFunctions_GetStatusAsync_SeparatesCurrentFromRecentJobs()
     {
         var fn = new PrintMonitorFunctions(
@@ -264,5 +308,34 @@ public sealed class FunctionsTests
         var result = await fn.IngestStatusAsync(CreateRequest(body: "{bad-json"), CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task PrintMonitorFunctions_IngestStatusAsync_ReturnsBadRequestAndLeavesLatestUntouched_ForInvalidHistoryId()
+    {
+        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+
+        var repo = new InMemoryUserItemsRepository();
+        var originalLatest = await repo.GetByIdAsync(PartitionKeys.PrintHistory, PrintMonitorFunctions.LatestStatusDocumentId);
+        Assert.NotNull(originalLatest);
+        var originalJobName = originalLatest.Value.GetProperty("jobName").GetString();
+
+        var fn = new PrintMonitorFunctions(repo, new ApiAuthGuard(), NullLogger<PrintMonitorFunctions>.Instance);
+
+        var payload = JsonSerializer.Serialize(new PrintStatusDto
+        {
+            Id = "bad#job",
+            State = "Printing",
+            JobName = "Should_Not_Overwrite_Latest.3mf",
+            ProgressPercent = 99
+        });
+
+        var result = await fn.IngestStatusAsync(CreateRequest(body: payload), CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+
+        var latestAfter = await repo.GetByIdAsync(PartitionKeys.PrintHistory, PrintMonitorFunctions.LatestStatusDocumentId);
+        Assert.NotNull(latestAfter);
+        Assert.Equal(originalJobName, latestAfter.Value.GetProperty("jobName").GetString());
     }
 }
