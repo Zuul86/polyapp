@@ -31,5 +31,8 @@ jobs:
       - name: Build solution (Release)
         run: dotnet build MiniAppHub.slnx --configuration Release --no-restore -warnaserror
 
+      - name: Run unit and component tests
+        run: dotnet test MiniAppHub.slnx --configuration Release --no-build --verbosity normal
+
       - name: Verify Blazor WASM publish (Netlify target)
         run: dotnet publish src/Dashboard.Client/Dashboard.Client.csproj --configuration Release --no-build --output release
