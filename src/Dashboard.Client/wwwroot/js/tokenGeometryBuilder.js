@@ -708,7 +708,7 @@ export async function buildFaceHalf(preset, face, font, isBackHalf, safety) {
 
 /**
  * Downscales an uploaded raster Data URI onto an offscreen canvas (maxSize x maxSize PNG)
- * so saved presets stay compact and well under Cosmos DB's 2 MB document limit.
+ * so saved presets stay compact and well within Azure Table Storage's entity size limits.
  */
 export async function normalizeRasterDataUri(dataUri, maxSize = 256) {
     const img = await loadImageElement(dataUri);

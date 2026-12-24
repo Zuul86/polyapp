@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-**MiniAppHub** is a personal mini-app dashboard and 3D maker tool suite built on **.NET 10.0 (LTS)**. It combines a static-hosted **Blazor WebAssembly** frontend with a scale-to-zero **Azure Functions v4 (.NET 10 Isolated Worker)** backend and an **Azure Cosmos DB for NoSQL (Serverless)** persistence layer.
+**MiniAppHub** is a personal mini-app dashboard and 3D maker tool suite built on **.NET 10.0 (LTS)**. It combines a static-hosted **Blazor WebAssembly** frontend with a scale-to-zero **Azure Functions v4 (.NET 10 Isolated Worker)** backend and an **Azure Table Storage** persistence layer.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
@@ -32,9 +32,9 @@
                    ┌───────────────┴───────────────┐
                    ▼                               ▼
 ┌────────────────────────────────────┐   ┌─────────────────────────────────┐
-│     CosmosUserItemsRepository      │   │   InMemoryUserItemsRepository   │
-│  Azure Cosmos DB Serverless NoSQL  │   │  Automatic Local / CI Fallback  │
-│  DB: DashboardDb / Col: UserItems  │   │  Pre-seeded with default items  │
+│  TableStorageUserItemsRepository   │   │   InMemoryUserItemsRepository   │
+│  Azure Table Storage (UserItems)   │   │  Automatic Local / CI Fallback  │
+│  PartitionKey + RowKey / Chunked   │   │  Pre-seeded with default items  │
 └────────────────────────────────────┘   └─────────────────────────────────┘
 ```
 
@@ -44,8 +44,8 @@
 
 | Project | Path | Target | Responsibility |
 | :--- | :--- | :--- | :--- |
-| **Dashboard.Shared** | [src/Dashboard.Shared/Dashboard.Shared.csproj](../src/Dashboard.Shared/Dashboard.Shared.csproj) | `net10.0` | Shared DTO contracts (`CosmosDocument`, `WidgetConfigDto`, `PrintStatusDto`, `TokenPresetDto`, `HealthStatusDto`) and `PartitionKeys` constants. Zero UI or cloud-host dependencies. |
-| **Dashboard.Api** | [src/Dashboard.Api/Dashboard.Api.csproj](../src/Dashboard.Api/Dashboard.Api.csproj) | `net10.0` | Azure Functions v4 Isolated Worker API. Implements HTTP endpoints, authentication guard (`ApiAuthGuard`), and Cosmos DB / In-Memory repository implementations. |
+| **Dashboard.Shared** | [src/Dashboard.Shared/Dashboard.Shared.csproj](../src/Dashboard.Shared/Dashboard.Shared.csproj) | `net10.0` | Shared DTO contracts (`UserItemDocument`, `WidgetConfigDto`, `PrintStatusDto`, `TokenPresetDto`, `HealthStatusDto`) and `PartitionKeys` constants. Zero UI or cloud-host dependencies. |
+| **Dashboard.Api** | [src/Dashboard.Api/Dashboard.Api.csproj](../src/Dashboard.Api/Dashboard.Api.csproj) | `net10.0` | Azure Functions v4 Isolated Worker API. Implements HTTP endpoints, authentication guard (`ApiAuthGuard`), and Azure Table Storage / In-Memory repository implementations. |
 | **Dashboard.Client** | [src/Dashboard.Client/Dashboard.Client.csproj](../src/Dashboard.Client/Dashboard.Client.csproj) | `net10.0` | Standalone Blazor WebAssembly SPA deployed to Netlify. Hosts dashboard views, widgets, Auth0 OIDC integration, and client-side WebGL/Three.js mini-apps. |
 
 ---

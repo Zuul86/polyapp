@@ -1,15 +1,16 @@
-# API Reference & Cosmos DB Data Model
+# API Reference & Azure Table Storage Data Model
 
-## 1. Cosmos DB Serverless Schema
+## 1. Azure Table Storage Schema
 
-MiniAppHub uses a single-container NoSQL design in **Azure Cosmos DB** to minimize RU consumption and qualify for the Azure Cosmos DB Free Tier / Serverless model.
+MiniAppHub uses a single-table design in **Azure Table Storage** (`Azure.Data.Tables`) so the backend can reuse the Storage Account already required by Azure Functions with near-zero cloud cost.
 
-- **Database Name:** `DashboardDb` (configurable via `CosmosDbDatabaseName`)
-- **Container Name:** `UserItems` (configurable via `CosmosDbContainerName`)
-- **Partition Key Path:** `/partitionKey`
+- **Table Name:** `UserItems` (configurable via `TableStorageTableName`)
+- **Partition Key (`PartitionKey`):** `"tokens" | "widgets" | "print-history"`
+- **Row Key (`RowKey`):** Document `id` (validated against Table Storage forbidden characters `/`, `\`, `#`, `?`, and control characters)
+- **Chunked JSON Payload:** Each entity stores `PayloadChunkCount` (`int`), `UpdatedAtUtc` (`string`), and normalized UTF-16 JSON chunks in `Payload0`, `Payload1`, … (up to `32,000` characters per property, max `14` chunks / `448,000` chars) written with `TableUpdateMode.Replace` so shrinking payloads clean up obsolete chunk properties. Normal items fit in a single human-readable `Payload0` property while larger token presets with inline SVG/heightmap data URIs stay safely below Table Storage's 64 KB per-property and 1 MB entity limits.
 
-### Base Document Contract (`CosmosDocument`)
-Defined in [CosmosDocument.cs](../src/Dashboard.Shared/Models/CosmosDocument.cs):
+### Base Document Contract (`UserItemDocument`)
+Defined in [UserItemDocument.cs](../src/Dashboard.Shared/Models/UserItemDocument.cs):
 ```json
 {
   "id": "string",
@@ -32,12 +33,12 @@ Defined in [CosmosDocument.cs](../src/Dashboard.Shared/Models/CosmosDocument.cs)
 
 Defined in [IUserItemsRepository.cs](../src/Dashboard.Api/Services/IUserItemsRepository.cs) and registered in [Program.cs](../src/Dashboard.Api/Program.cs):
 
-1. **`CosmosUserItemsRepository`** ([CosmosUserItemsRepository.cs](../src/Dashboard.Api/Services/CosmosUserItemsRepository.cs)):
-   - Activated automatically when `CosmosDbConnectionString` is set in configuration (`local.settings.json` or Azure Function App settings).
-   - Uses `Container.GetItemQueryStreamIterator`, `ReadItemStreamAsync`, `UpsertItemStreamAsync`, and `DeleteItemStreamAsync` with `System.Text.Json` `JsonDocument` / `JsonElement` so `[JsonPropertyName]` attributes on `Dashboard.Shared` models work directly without `Newtonsoft.Json` mismatches.
+1. **`TableStorageUserItemsRepository`** ([TableStorageUserItemsRepository.cs](../src/Dashboard.Api/Services/TableStorageUserItemsRepository.cs)):
+   - Activated automatically when `TableStorageConnectionString` is set in configuration (`local.settings.json` or Azure Function App settings; set to `UseDevelopmentStorage=true` to test against Azurite Table Storage on port `10002`).
+   - Lazily calls `CreateIfNotExistsAsync` once on first use, chunks/reassembles normalized `System.Text.Json` payloads across `Payload0..PayloadN` using `TableUpdateMode.Replace`, and orders results by `sortOrder` ascending then `updatedAtUtc` descending for parity with `InMemoryUserItemsRepository`.
 2. **`InMemoryUserItemsRepository`** ([InMemoryUserItemsRepository.cs](../src/Dashboard.Api/Services/InMemoryUserItemsRepository.cs)):
-   - Activated automatically when `CosmosDbConnectionString` is empty or omitted.
-   - Pre-seeded in `SeedDefaults()` with starter Quick Launcher tiles, a default 3D token preset (`preset-arcane-coin`), an active Bambu Lab A1 print state (`bambu-a1-current`), and recent print history (`bambu-a1-hist-1`, `bambu-a1-hist-2`).
+   - Activated automatically when `TableStorageConnectionString` is empty or omitted.
+   - Pre-seeded in `SeedDefaults()` with starter Quick Launcher tiles, a default 3D token preset (`preset-default-commemorative`), an active Bambu Lab A1 print state (`print-latest`), and recent print history (`job-history-01`, `job-history-02`).
 
 ---
 
@@ -52,9 +53,9 @@ Defined in [IUserItemsRepository.cs](../src/Dashboard.Api/Services/IUserItemsRep
     "status": "Healthy",
     "service": "Dashboard.Api",
     "framework": ".NET 10.0.x",
-    "cosmosConfigured": false,
-    "storageProvider": "InMemoryFallback",
-    "timestampUtc": "2026-11-07T16:00:00Z"
+    "storageMode": "InMemoryFallback",
+    "timestampUtc": "2026-11-07T16:00:00Z",
+    "uptimeSeconds": 42
   }
   ```
 
