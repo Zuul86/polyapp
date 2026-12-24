@@ -103,38 +103,65 @@ public sealed class SharedModelsTests
     }
 
     [Fact]
-    public void TokenPresetDto_JsonRoundTrip_PreservesFaceReliefAndSplitBodyDefaults()
+    public void TokenPresetDto_JsonRoundTrip_PreservesIndependentFacesAndColors()
     {
         var preset = new TokenPresetDto
         {
             Id = "preset-1",
             Name = "Guild Coin",
+            BaseColorHex = "#1d70d6",
+            AccentColorHex = "#facc15",
             FrontFace = new TokenFaceReliefDto
             {
+                TopRimText = "NEW WORLD",
+                BottomRimText = "RIDERS",
+                TextSizeMm = 3.0,
+                TextDepthMm = 0.8,
                 Enabled = true,
-                DepthMm = 0.9,
-                Scale = 0.7,
+                DepthMm = 0.8,
+                Scale = 0.6,
+                BuiltInIcon = "shield",
                 AssetFileName = "crest.svg"
             },
             BackFace = new TokenFaceReliefDto
             {
+                TopRimText = "GUILD",
+                BottomRimText = "2026",
+                TextSizeMm = 2.5,
+                TextDepthMm = -0.4,
                 Enabled = true,
-                DepthMm = -0.5,
+                DepthMm = 0.6,
+                UseHeightmap = true,
                 InvertHeightmap = true
             }
         };
 
         var json = JsonSerializer.Serialize(preset);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+
+        Assert.Equal("#1d70d6", root.GetProperty("baseColorHex").GetString());
+        Assert.Equal("#facc15", root.GetProperty("accentColorHex").GetString());
+        Assert.Equal("NEW WORLD", root.GetProperty("frontFace").GetProperty("topRimText").GetString());
+        Assert.Equal("GUILD", root.GetProperty("backFace").GetProperty("topRimText").GetString());
+        Assert.Equal("shield", root.GetProperty("frontFace").GetProperty("builtInIcon").GetString());
+        Assert.True(root.GetProperty("backFace").GetProperty("useHeightmap").GetBoolean());
+
         var roundTripped = JsonSerializer.Deserialize<TokenPresetDto>(json);
 
         Assert.NotNull(roundTripped);
         Assert.Equal(PartitionKeys.Tokens, roundTripped.PartitionKey);
         Assert.Equal(40.0, roundTripped.DiameterMm);
-        Assert.True(roundTripped.FrontFace.Enabled);
+        Assert.Equal("NEW WORLD", roundTripped.FrontFace.TopRimText);
+        Assert.Equal("RIDERS", roundTripped.FrontFace.BottomRimText);
+        Assert.Equal("GUILD", roundTripped.BackFace.TopRimText);
         Assert.Equal("crest.svg", roundTripped.FrontFace.AssetFileName);
+        Assert.True(roundTripped.BackFace.UseHeightmap);
         Assert.True(roundTripped.BackFace.InvertHeightmap);
         Assert.True(roundTripped.SplitBody.Enabled);
         Assert.Equal(2, roundTripped.SplitBody.PinCount);
+        Assert.Equal(3.2, roundTripped.SplitBody.PinDiameterMm);
+        Assert.Equal(1.4, roundTripped.SplitBody.PinHeightMm);
         Assert.Equal(0.2, roundTripped.SplitBody.ClearanceToleranceMm);
     }
 
