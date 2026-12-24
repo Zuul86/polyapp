@@ -84,13 +84,6 @@ public sealed class TableStorageUserItemsRepository(TableClient tableClient) : I
             out var updatedAtUtc);
 
         var chunkCount = Math.Max(1, (normalizedJson.Length + MaxChunkChars - 1) / MaxChunkChars);
-        if (chunkCount > MaxChunkCount)
-        {
-            var maxChars = MaxChunkChars * MaxChunkCount;
-            throw new ArgumentException(
-                $"Document payload length ({normalizedJson.Length} chars) exceeds Azure Table Storage limit of {maxChars} chars.",
-                nameof(item));
-        }
 
         await EnsureTableInitializedAsync(cancellationToken);
 
@@ -162,8 +155,10 @@ public sealed class TableStorageUserItemsRepository(TableClient tableClient) : I
 
     private static JsonElement DeserializeEntity(TableEntity entity)
     {
-        var chunkCount = entity.GetInt32(ChunkCountProperty);
-        if (chunkCount is null || chunkCount <= 0 || chunkCount > MaxChunkCount)
+        if (!entity.TryGetValue(ChunkCountProperty, out var rawChunkCount) ||
+            rawChunkCount is not int chunkCount ||
+            chunkCount <= 0 ||
+            chunkCount > MaxChunkCount)
         {
             throw new InvalidDataException(
                 $"Table entity '{entity.PartitionKey}/{entity.RowKey}' has invalid or missing '{ChunkCountProperty}'.");
@@ -175,8 +170,8 @@ public sealed class TableStorageUserItemsRepository(TableClient tableClient) : I
             return UserItemStorageHelper.ParseClone(singleChunk);
         }
 
-        var builder = new StringBuilder(chunkCount.Value * MaxChunkChars);
-        for (var i = 0; i < chunkCount.Value; i++)
+        var builder = new StringBuilder(chunkCount * MaxChunkChars);
+        for (var i = 0; i < chunkCount; i++)
         {
             builder.Append(ReadRequiredChunk(entity, i));
         }

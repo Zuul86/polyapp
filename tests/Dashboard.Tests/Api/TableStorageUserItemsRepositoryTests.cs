@@ -190,6 +190,40 @@ public sealed class TableStorageUserItemsRepositoryTests
     }
 
     [Fact]
+    public async Task GetByIdAsync_NonIntChunkCountProperty_ThrowsInvalidDataException()
+    {
+        var client = new FakeTableClient();
+        var corrupt = new TableEntity(PartitionKeys.Tokens, "corrupt-type")
+        {
+            ["PayloadChunkCount"] = "not-an-int",
+            ["Payload0"] = "{\"id\":\"corrupt-type\"}"
+        };
+        client.SeedRawEntity(corrupt);
+
+        var repo = new TableStorageUserItemsRepository(client);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => repo.GetByIdAsync(PartitionKeys.Tokens, "corrupt-type"));
+    }
+
+    [Fact]
+    public async Task RowKeyExceeding512Chars_ThrowsArgumentException_While512CharsSucceeds()
+    {
+        var client = new FakeTableClient();
+        var repo = new TableStorageUserItemsRepository(client);
+
+        var validId = new string('k', 512);
+        using var validDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { id = validId, title = "MaxLen" }));
+        var saved = await repo.UpsertAsync(PartitionKeys.Widgets, validDoc.RootElement);
+        Assert.Equal(validId, saved.GetProperty("id").GetString());
+
+        var tooLongId = new string('k', 513);
+        using var invalidDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { id = tooLongId, title = "TooLong" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => repo.UpsertAsync(PartitionKeys.Widgets, invalidDoc.RootElement));
+        await Assert.ThrowsAsync<ArgumentException>(() => repo.GetByIdAsync(PartitionKeys.Widgets, tooLongId));
+        await Assert.ThrowsAsync<ArgumentException>(() => repo.DeleteAsync(PartitionKeys.Widgets, tooLongId));
+    }
+
+    [Fact]
     public async Task ListByPartitionAsync_OrdersBySortOrderThenUpdatedAtDesc()
     {
         var client = new FakeTableClient();
@@ -218,7 +252,7 @@ public sealed class TableStorageUserItemsRepositoryTests
         Assert.Equal("m-older", widgets[3].GetProperty("id").GetString());
     }
 
-    private sealed class FakeTableClient : TableClient
+    internal sealed class FakeTableClient : TableClient
     {
         private static readonly Regex PartitionFilterRegex = new(
             @"PartitionKey\s+eq\s+'([^']*)'",

@@ -9,6 +9,10 @@ namespace Dashboard.Api.Services;
 /// </summary>
 internal static class UserItemStorageHelper
 {
+    public const int MaxRowKeyChars = 512;
+    public const int MaxPayloadChars =
+        TableStorageUserItemsRepository.MaxChunkChars * TableStorageUserItemsRepository.MaxChunkCount;
+
     public static string NormalizeDocumentJson(
         string partitionKey,
         JsonElement item,
@@ -36,7 +40,19 @@ internal static class UserItemStorageHelper
         node["partitionKey"] = partitionKey;
         node["updatedAtUtc"] = updatedAtUtc;
 
-        return node.ToJsonString();
+        var normalizedJson = node.ToJsonString();
+        ValidatePayloadLength(normalizedJson, nameof(item));
+        return normalizedJson;
+    }
+
+    public static void ValidatePayloadLength(string json, string paramName)
+    {
+        if (json.Length > MaxPayloadChars)
+        {
+            throw new ArgumentException(
+                $"Document payload length ({json.Length} chars) exceeds Azure Table Storage limit of {MaxPayloadChars} chars.",
+                paramName);
+        }
     }
 
     public static void ValidateRowKey(string id)
@@ -44,6 +60,13 @@ internal static class UserItemStorageHelper
         if (string.IsNullOrWhiteSpace(id))
         {
             throw new ArgumentException("Item id cannot be null or whitespace.", nameof(id));
+        }
+
+        if (id.Length > MaxRowKeyChars)
+        {
+            throw new ArgumentException(
+                $"Item id length ({id.Length} chars) exceeds Azure Table Storage RowKey limit of {MaxRowKeyChars} chars.",
+                nameof(id));
         }
 
         foreach (var ch in id)

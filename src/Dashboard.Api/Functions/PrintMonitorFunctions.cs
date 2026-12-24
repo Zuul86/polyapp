@@ -103,14 +103,8 @@ public sealed class PrintMonitorFunctions(
         try
         {
             UserItemStorageHelper.ValidateRowKey(historyId);
-
-            var maxPayloadChars = TableStorageUserItemsRepository.MaxChunkChars * TableStorageUserItemsRepository.MaxChunkCount;
-            if (liveJson.Length > maxPayloadChars || historyJson.Length > maxPayloadChars)
-            {
-                throw new ArgumentException(
-                    $"Print status payload exceeds Azure Table Storage limit of {maxPayloadChars} chars.",
-                    nameof(req));
-            }
+            UserItemStorageHelper.ValidatePayloadLength(liveJson, nameof(req));
+            UserItemStorageHelper.ValidatePayloadLength(historyJson, nameof(req));
 
             using var liveDoc = JsonDocument.Parse(liveJson);
             using var historyDoc = JsonDocument.Parse(historyJson);

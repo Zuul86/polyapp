@@ -75,4 +75,15 @@ public sealed class InMemoryUserItemsRepositoryTests
         Assert.False(await repo.DeleteAsync(PartitionKeys.Tokens, "preset-custom"));
         Assert.Null(await repo.GetByIdAsync(PartitionKeys.Tokens, "preset-custom"));
     }
+
+    [Fact]
+    public async Task UpsertAsync_PayloadExceedingMaxTableStorageCapacity_ThrowsArgumentException()
+    {
+        var repo = new InMemoryUserItemsRepository();
+        var oversized = new string('X', (TableStorageUserItemsRepository.MaxChunkChars * TableStorageUserItemsRepository.MaxChunkCount) + 100);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new { id = "preset-oversized", blob = oversized }));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => repo.UpsertAsync(PartitionKeys.Tokens, doc.RootElement));
+        Assert.Null(await repo.GetByIdAsync(PartitionKeys.Tokens, "preset-oversized"));
+    }
 }

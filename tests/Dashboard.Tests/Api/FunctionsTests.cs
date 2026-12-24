@@ -199,6 +199,27 @@ public sealed class FunctionsTests
     }
 
     [Fact]
+    public async Task UserItemsFunctions_UpsertAsync_ReturnsBadRequest_ForOversizedPayload()
+    {
+        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+
+        var tableClient = new TableStorageUserItemsRepositoryTests.FakeTableClient();
+        using var repo = new TableStorageUserItemsRepository(tableClient);
+        var fn = new UserItemsFunctions(
+            repo,
+            new ApiAuthGuard(),
+            NullLogger<UserItemsFunctions>.Instance);
+
+        var oversized = new string('X', (TableStorageUserItemsRepository.MaxChunkChars * TableStorageUserItemsRepository.MaxChunkCount) + 100);
+        var body = JsonSerializer.Serialize(new { id = "preset-too-big", blob = oversized });
+
+        var result = await fn.UpsertAsync(CreateRequest(body: body), PartitionKeys.Tokens, CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(0, tableClient.UpsertCalls);
+    }
+
+    [Fact]
     public async Task PrintMonitorFunctions_GetStatusAsync_SeparatesCurrentFromRecentJobs()
     {
         var fn = new PrintMonitorFunctions(

@@ -6,7 +6,7 @@ MiniAppHub uses a single-table design in **Azure Table Storage** (`Azure.Data.Ta
 
 - **Table Name:** `UserItems` (configurable via `TableStorageTableName`)
 - **Partition Key (`PartitionKey`):** `"tokens" | "widgets" | "print-history"`
-- **Row Key (`RowKey`):** Document `id` (validated against Table Storage forbidden characters `/`, `\`, `#`, `?`, and control characters)
+- **Row Key (`RowKey`):** Document `id` (max `512` chars; validated against Table Storage forbidden characters `/`, `\`, `#`, `?`, and control characters)
 - **Chunked JSON Payload:** Each entity stores `PayloadChunkCount` (`int`), `UpdatedAtUtc` (`string`), and normalized UTF-16 JSON chunks in `Payload0`, `Payload1`, … (up to `32,000` characters per property, max `14` chunks / `448,000` chars) written with `TableUpdateMode.Replace` so shrinking payloads clean up obsolete chunk properties. Normal items fit in a single human-readable `Payload0` property while larger token presets with inline SVG/heightmap data URIs stay safely below Table Storage's 64 KB per-property and 1 MB entity limits.
 
 ### Base Document Contract (`UserItemDocument`)
@@ -24,7 +24,7 @@ Defined in [UserItemDocument.cs](../src/Dashboard.Shared/Models/UserItemDocument
 | Partition Key (`partitionKey`) | Constant | DTO Model | Purpose |
 | :--- | :--- | :--- | :--- |
 | `"widgets"` | `PartitionKeys.Widgets` | [WidgetConfigDto](../src/Dashboard.Shared/Models/WidgetConfigDto.cs) | Quick Launcher tiles (`title`, `description`, `icon`, `targetUrl`, `category`, `isPrivateOnly`, `order`, `openInNewTab`). |
-| `"print-history"` | `PartitionKeys.PrintHistory` | [PrintStatusDto](../src/Dashboard.Shared/Models/PrintStatusDto.cs) | Active Bambu Lab A1 status (`id = "bambu-a1-current"`) and historical print log records (`printerName`, `state`, `jobName`, `progressPercent`, `currentLayer`, `totalLayers`, `remainingMinutes`, `nozzleTempC`, `bedTempC`, `amsSlots`). |
+| `"print-history"` | `PartitionKeys.PrintHistory` | [PrintStatusDto](../src/Dashboard.Shared/Models/PrintStatusDto.cs) | Active Bambu Lab A1 status (`id = "print-latest"`) and historical print log records (`printerName`, `state`, `jobName`, `progressPercent`, `currentLayer`, `totalLayers`, `remainingMinutes`, `nozzleTempCelsius`, `bedTempCelsius`, `filamentSlots`). |
 | `"tokens"` | `PartitionKeys.Tokens` | [TokenPresetDto](../src/Dashboard.Shared/Models/TokenPresetDto.cs) | Saved 3D Token Generator parameter presets (`diameterMm`, `thicknessMm`, `rimWidthMm`, `topRimText`, `bottomRimText`, `frontFace`, `backFace`, `splitBody`). |
 
 ---
@@ -63,7 +63,7 @@ Defined in [IUserItemsRepository.cs](../src/Dashboard.Api/Services/IUserItemsRep
 - **Function:** `GetItemsByPartition` in [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs)
 - **Route Parameters:** `partitionKey` (`tokens`, `widgets`, or `print-history`)
 - **Auth:** Anonymous
-- **Response (`200 OK`):** JSON array of documents in that partition ordered by `updatedAtUtc DESC`. Returns `400 Bad Request` if `partitionKey` is not in `PartitionKeys.IsValid`.
+- **Response (`200 OK`):** JSON array of documents in that partition ordered by `sortOrder ASC`, then `updatedAtUtc DESC`. Returns `400 Bad Request` if `partitionKey` is not in `PartitionKeys.All`.
 
 ### `GET /api/items/{partitionKey}/{id}`
 - **Function:** `GetItemById` in [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs)
@@ -85,8 +85,8 @@ Defined in [IUserItemsRepository.cs](../src/Dashboard.Api/Services/IUserItemsRep
 - **Function:** `GetPrintStatus` in [PrintMonitorFunctions.cs](../src/Dashboard.Api/Functions/PrintMonitorFunctions.cs)
 - **Auth:** Anonymous
 - **Response (`200 OK` — `PrintMonitorFeedDto` in [PrintStatusDto.cs](../src/Dashboard.Shared/Models/PrintStatusDto.cs)):**
-  - `current`: The latest active print status (`id = "bambu-a1-current"`).
-  - `recentJobs`: Up to 5 historical print job snapshots from `"print-history"`.
+  - `current`: The latest active print status (`id = "print-latest"`).
+  - `recentJobs`: Up to 8 historical print job snapshots from `"print-history"`.
 
 ### `POST /api/print-status`
 - **Function:** `IngestPrintStatus` in [PrintMonitorFunctions.cs](../src/Dashboard.Api/Functions/PrintMonitorFunctions.cs)
