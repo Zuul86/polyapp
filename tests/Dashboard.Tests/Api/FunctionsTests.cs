@@ -288,4 +288,33 @@ public sealed class FunctionsTests
 
         Assert.IsType<BadRequestObjectResult>(result);
     }
+
+    [Fact]
+    public async Task PrintMonitorFunctions_IngestStatusAsync_ReturnsBadRequestAndLeavesLatestUntouched_ForInvalidHistoryId()
+    {
+        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+
+        var repo = new InMemoryUserItemsRepository();
+        var originalLatest = await repo.GetByIdAsync(PartitionKeys.PrintHistory, PrintMonitorFunctions.LatestStatusDocumentId);
+        Assert.NotNull(originalLatest);
+        var originalJobName = originalLatest.Value.GetProperty("jobName").GetString();
+
+        var fn = new PrintMonitorFunctions(repo, new ApiAuthGuard(), NullLogger<PrintMonitorFunctions>.Instance);
+
+        var payload = JsonSerializer.Serialize(new PrintStatusDto
+        {
+            Id = "bad#job",
+            State = "Printing",
+            JobName = "Should_Not_Overwrite_Latest.3mf",
+            ProgressPercent = 99
+        });
+
+        var result = await fn.IngestStatusAsync(CreateRequest(body: payload), CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+
+        var latestAfter = await repo.GetByIdAsync(PartitionKeys.PrintHistory, PrintMonitorFunctions.LatestStatusDocumentId);
+        Assert.NotNull(latestAfter);
+        Assert.Equal(originalJobName, latestAfter.Value.GetProperty("jobName").GetString());
+    }
 }
