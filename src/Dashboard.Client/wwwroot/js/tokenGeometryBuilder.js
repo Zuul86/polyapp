@@ -637,18 +637,20 @@ async function buildFaceArtwork(face, innerDiameterMm, halfBaseHeightMm) {
 export async function buildFaceHalf(preset, face, font, isBackHalf, safety) {
     const outerRadius = preset.diameterMm / 2;
     const innerRadius = Math.max(4, outerRadius - preset.rimWidthMm);
+    const effectiveRimWidth = Math.max(0.5, outerRadius - innerRadius);
     const halfBaseHeight = safety.halfBaseHeightMm;
 
-    let baseGeom = createZUpCylinder(outerRadius, halfBaseHeight, 96, 0);
+    // Inner base disc nests slightly inside the outer rim wall so the outer edge is 100% detail color from Z = 0 up
+    const baseDiscRadius = Math.min(outerRadius - 0.05, innerRadius + OVERLAP_MM);
+    let baseGeom = createZUpCylinder(baseDiscRadius, halfBaseHeight, 96, 0);
     const accentParts = [];
     const subtractParts = [];
 
-    // 1. Raised outer rim
-    if (preset.rimReliefMm > 0.02) {
-        accentParts.push(
-            createOuterRimGeometry(outerRadius, preset.rimWidthMm, halfBaseHeight - OVERLAP_MM, preset.rimReliefMm + OVERLAP_MM)
-        );
-    }
+    // 1. Full-depth outer rim (Z = 0 to halfBaseHeight + rimReliefMm) so assembled coin edges are one continuous detail color
+    const rimTotalHeight = halfBaseHeight + Math.max(0, preset.rimReliefMm ?? 0);
+    accentParts.push(
+        createOuterRimGeometry(outerRadius, effectiveRimWidth, 0, rimTotalHeight)
+    );
 
     // 2. Curved top & bottom rim text
     const textSize = clamp(face?.textSizeMm ?? 2.8, 1.5, 8.0);
