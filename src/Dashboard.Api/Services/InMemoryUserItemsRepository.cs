@@ -185,12 +185,31 @@ public sealed class InMemoryUserItemsRepository : IUserItemsRepository
             Name = "Default Commemorative Coin (40mm)",
             DiameterMm = 40.0,
             ThicknessMm = 4.0,
-            RimWidthMm = 3.0,
+            RimWidthMm = 2.6,
             RimReliefMm = 0.8,
-            TopRimText = "MINI APP HUB",
-            BottomRimText = "DOTNET 10 EDITION",
-            TextSizeMm = 2.4,
-            TextDepthMm = 0.6
+            BaseColorHex = "#1d70d6",
+            AccentColorHex = "#facc15",
+            FrontFace = new TokenFaceReliefDto
+            {
+                TopRimText = "MINI APP HUB",
+                BottomRimText = "DOTNET 10 EDITION",
+                TextSizeMm = 2.8,
+                TextDepthMm = 0.8,
+                Enabled = true,
+                DepthMm = 0.8,
+                Scale = 0.55,
+                BuiltInIcon = "star"
+            },
+            BackFace = new TokenFaceReliefDto
+            {
+                TopRimText = "POLYAPP",
+                BottomRimText = "2026",
+                TextSizeMm = 2.8,
+                TextDepthMm = 0.8,
+                Enabled = false,
+                DepthMm = 0.8,
+                Scale = 0.55
+            }
         };
         _store[(PartitionKeys.Tokens, starterPreset.Id)] = JsonSerializer.Serialize(starterPreset);
 

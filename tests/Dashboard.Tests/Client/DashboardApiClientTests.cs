@@ -265,4 +265,69 @@ public sealed class DashboardApiClientTests
         Assert.Equal("/api/items/tokens", handler.Requests[1].RequestUri?.AbsolutePath);
         Assert.Equal("Guild Token 42mm", JsonSerializer.Deserialize<TokenPresetDto>(handler.Requests[1].Body!)?.Name);
     }
+
+    [Fact]
+    public async Task GetTokenPresetsAsync_ReturnsApiPresets_WhenOnline()
+    {
+        TokenPresetDto[] apiPresets =
+        [
+            new TokenPresetDto { Id = "p-old", Name = "Older", UpdatedAtUtc = DateTimeOffset.UtcNow.AddHours(-2) },
+            new TokenPresetDto { Id = "p-new", Name = "Newer", UpdatedAtUtc = DateTimeOffset.UtcNow }
+        ];
+
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(StubHttpMessageHandler.JsonResponse(apiPresets)));
+        var client = CreateClient(handler);
+
+        var presets = await client.GetTokenPresetsAsync();
+
+        Assert.Equal(2, presets.Count);
+        Assert.Equal("p-new", presets[0].Id);
+        Assert.Equal("/api/items/tokens", handler.Requests[0].RequestUri?.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task GetTokenPresetsAsync_ReturnsDefaultFallback_WhenOffline500OrInvalidJson()
+    {
+        var offlineHandler = new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Offline"));
+        var offlinePresets = await CreateClient(offlineHandler).GetTokenPresetsAsync();
+        Assert.Single(offlinePresets);
+        Assert.Equal("preset-default-commemorative", offlinePresets[0].Id);
+
+        var serverErrorHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("Error", HttpStatusCode.InternalServerError, "text/plain")));
+        var errorPresets = await CreateClient(serverErrorHandler).GetTokenPresetsAsync();
+        Assert.Single(errorPresets);
+
+        var badJsonHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("{broken", HttpStatusCode.OK)));
+        var badJsonPresets = await CreateClient(badJsonHandler).GetTokenPresetsAsync();
+        Assert.Single(badJsonPresets);
+    }
+
+    [Fact]
+    public async Task SaveTokenPresetAsync_AndDeleteTokenPresetAsync_SendExpectedRequests()
+    {
+        var preset = new TokenPresetDto { Id = "preset with space", Name = "  Club Coin  ", DiameterMm = 200 };
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.Method == HttpMethod.Post)
+            {
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(TokenPresetValidator.Normalize(preset)));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        });
+
+        var client = CreateClient(handler);
+
+        var saved = await client.SaveTokenPresetAsync(preset);
+        var deleted = await client.DeleteTokenPresetAsync("preset with space");
+
+        Assert.NotNull(saved);
+        Assert.Equal("Club Coin", saved.Name);
+        Assert.Equal(100.0, saved.DiameterMm);
+        Assert.True(deleted);
+        Assert.Equal("/api/items/tokens", handler.Requests[0].RequestUri?.AbsolutePath);
+        Assert.Equal("/api/items/tokens/preset%20with%20space", handler.Requests[1].RequestUri?.AbsolutePath);
+    }
 }
