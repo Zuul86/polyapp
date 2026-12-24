@@ -33,11 +33,14 @@ public sealed class HealthMonitorWidgetTests : BunitContext
 
         var cut = Render<HealthMonitorWidget>();
 
-        Assert.Single(cut.FindAll(".health-status-banner.healthy"));
-        Assert.Contains("Healthy", cut.Markup);
-        Assert.Contains("Connected to Dashboard.Api", cut.Markup);
-        Assert.Contains("InMemoryFallback", cut.Markup);
-        Assert.Contains("42s", cut.Markup);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(".health-status-banner.healthy"));
+            Assert.Contains("Healthy", cut.Markup);
+            Assert.Contains("Connected to Dashboard.Api", cut.Markup);
+            Assert.Contains("InMemoryFallback", cut.Markup);
+            Assert.Contains("42s", cut.Markup);
+        });
     }
 
     [Fact]
@@ -47,10 +50,13 @@ public sealed class HealthMonitorWidgetTests : BunitContext
 
         var cut = Render<HealthMonitorWidget>();
 
-        Assert.Single(cut.FindAll(".health-status-banner.degraded"));
-        Assert.Contains("Unreachable", cut.Markup);
-        Assert.Contains("Connection refused", cut.Markup);
-        Assert.Contains("Offline", cut.Markup);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(".health-status-banner.degraded"));
+            Assert.Contains("Unreachable", cut.Markup);
+            Assert.Contains("Connection refused", cut.Markup);
+            Assert.Contains("Offline", cut.Markup);
+        });
     }
 
     [Fact]
@@ -64,7 +70,7 @@ public sealed class HealthMonitorWidgetTests : BunitContext
         })));
 
         var cut = Render<HealthMonitorWidget>();
-        Assert.Single(handler.Requests);
+        cut.WaitForAssertion(() => Assert.Single(handler.Requests));
 
         cut.Find("button.btn-outline-secondary").Click();
 
@@ -76,7 +82,8 @@ public sealed class HealthMonitorWidgetTests : BunitContext
     {
         RegisterHealthHandler((_, _) => Task.FromResult(StubHttpMessageHandler.JsonResponse(new HealthStatusDto())));
 
-        _ = Render<HealthMonitorWidget>();
+        var cut = Render<HealthMonitorWidget>();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".health-status-banner.healthy")));
 
         var exception = Record.Exception(Dispose);
         Assert.Null(exception);

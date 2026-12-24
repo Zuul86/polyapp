@@ -60,16 +60,19 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
 
         var cut = Render<BambuPrintMonitorWidget>();
 
-        Assert.Contains("Bambu Lab A1", cut.Markup);
-        Assert.Contains("Dual_Split_Token_40mm_PLA.3mf", cut.Markup);
-        Assert.Contains("68%", cut.Markup);
-        Assert.Contains("220°C", cut.Markup);
-        Assert.Contains("60°C", cut.Markup);
-        Assert.Equal(4, cut.FindAll(".ams-slot").Count);
-        Assert.Contains("A1", cut.Markup);
-        Assert.Contains("A4", cut.Markup);
-        Assert.Single(cut.FindAll(".bambu-history-item"));
-        Assert.Contains("Alignment_Pins_Test_v2.3mf", cut.Markup);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Bambu Lab A1", cut.Markup);
+            Assert.Contains("Dual_Split_Token_40mm_PLA.3mf", cut.Markup);
+            Assert.Contains("68%", cut.Markup);
+            Assert.Contains("220°C", cut.Markup);
+            Assert.Contains("60°C", cut.Markup);
+            Assert.Equal(4, cut.FindAll(".ams-slot").Count);
+            Assert.Contains("A1", cut.Markup);
+            Assert.Contains("A4", cut.Markup);
+            Assert.Single(cut.FindAll(".bambu-history-item"));
+            Assert.Contains("Alignment_Pins_Test_v2.3mf", cut.Markup);
+        });
     }
 
     [Fact]
@@ -95,7 +98,7 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
         }));
 
         var cut = Render<BambuPrintMonitorWidget>();
-        Assert.Contains("68%", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("68%", cut.Markup));
 
         cut.Find("button.btn-outline-info").Click();
 

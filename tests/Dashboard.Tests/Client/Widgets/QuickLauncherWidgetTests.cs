@@ -90,10 +90,13 @@ public sealed class QuickLauncherWidgetTests : BunitContext
 
         var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, false));
 
-        var tiles = cut.FindAll(".launcher-tile");
-        Assert.Equal(2, tiles.Count);
-        Assert.Contains("3D Token Generator", cut.Markup);
-        Assert.DoesNotContain("Home Assistant", cut.Markup);
+        cut.WaitForAssertion(() =>
+        {
+            var tiles = cut.FindAll(".launcher-tile");
+            Assert.Equal(2, tiles.Count);
+            Assert.Contains("3D Token Generator", cut.Markup);
+            Assert.DoesNotContain("Home Assistant", cut.Markup);
+        });
 
         cut.Find("button.btn-outline-info").Click();
 
@@ -107,6 +110,7 @@ public sealed class QuickLauncherWidgetTests : BunitContext
         RegisterApiClient([.. SampleWidgets]);
 
         var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, false));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".launcher-tile").Count));
 
         cut.Find("input[type='search']").Input("Token");
 
@@ -122,6 +126,7 @@ public sealed class QuickLauncherWidgetTests : BunitContext
         var handler = RegisterApiClient(store);
 
         var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, false));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".launcher-tile").Count));
 
         cut.Find("button.btn-outline-info").Click();
         cut.Find("input[placeholder='Title (e.g. OctoPrint)']").Change("Custom Tool");
@@ -150,9 +155,12 @@ public sealed class QuickLauncherWidgetTests : BunitContext
 
         var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, true));
 
-        Assert.Equal(3, cut.FindAll(".launcher-tile").Count);
-        Assert.Single(cut.FindAll(".tile-lock-badge"));
-        Assert.Contains("Home Assistant", cut.Markup);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(3, cut.FindAll(".launcher-tile").Count);
+            Assert.Single(cut.FindAll(".tile-lock-badge"));
+            Assert.Contains("Home Assistant", cut.Markup);
+        });
 
         cut.Find("button.btn-outline-info").Click();
         Assert.Single(cut.FindAll(".private-checkbox-label"));
@@ -165,6 +173,7 @@ public sealed class QuickLauncherWidgetTests : BunitContext
         var handler = RegisterApiClient(store);
 
         var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, false));
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".launcher-tile").Count));
 
         cut.FindAll(".tile-delete-btn")[0].Click();
 

@@ -51,6 +51,26 @@ public sealed class DashboardApiClientTests
     }
 
     [Fact]
+    public async Task ProbeHealthAsync_ReturnsOfflineWithError_WhenApiReturns500OrInvalidJson()
+    {
+        var serverErrorHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("Internal error", HttpStatusCode.InternalServerError, "text/plain")));
+        var serverErrorResult = await CreateClient(serverErrorHandler).ProbeHealthAsync();
+
+        Assert.False(serverErrorResult.IsOnline);
+        Assert.Null(serverErrorResult.Payload);
+        Assert.False(string.IsNullOrWhiteSpace(serverErrorResult.ErrorMessage));
+
+        var badJsonHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("<html>Not JSON</html>", HttpStatusCode.OK, "text/html")));
+        var badJsonResult = await CreateClient(badJsonHandler).ProbeHealthAsync();
+
+        Assert.False(badJsonResult.IsOnline);
+        Assert.Null(badJsonResult.Payload);
+        Assert.False(string.IsNullOrWhiteSpace(badJsonResult.ErrorMessage));
+    }
+
+    [Fact]
     public async Task GetWidgetsAsync_ReturnsOrderedApiWidgets_AndRequestsIncludePrivateQueryParam()
     {
         WidgetConfigDto[] apiWidgets =
@@ -96,16 +116,21 @@ public sealed class DashboardApiClientTests
     }
 
     [Fact]
-    public async Task GetWidgetsAsync_FallsBackGracefully_WhenApiReturnsInvalidJson()
+    public async Task GetWidgetsAsync_FallsBackGracefully_WhenApiReturns500OrInvalidJson()
     {
-        var handler = new StubHttpMessageHandler((_, _) =>
+        var serverErrorHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("Server Error", HttpStatusCode.InternalServerError, "text/plain")));
+        var serverErrorResult = await CreateClient(serverErrorHandler).GetWidgetsAsync(includePrivate: false);
+
+        Assert.NotEmpty(serverErrorResult);
+        Assert.All(serverErrorResult, w => Assert.False(w.IsPrivate));
+
+        var badJsonHandler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(StubHttpMessageHandler.RawResponse("<html>502 Bad Gateway</html>", HttpStatusCode.OK, "text/html")));
-        var client = CreateClient(handler);
+        var badJsonResult = await CreateClient(badJsonHandler).GetWidgetsAsync(includePrivate: false);
 
-        var result = await client.GetWidgetsAsync(includePrivate: false);
-
-        Assert.NotEmpty(result);
-        Assert.All(result, w => Assert.False(w.IsPrivate));
+        Assert.NotEmpty(badJsonResult);
+        Assert.All(badJsonResult, w => Assert.False(w.IsPrivate));
     }
 
     [Fact]
@@ -185,6 +210,26 @@ public sealed class DashboardApiClientTests
         Assert.NotNull(feed.Current);
         Assert.Equal("Bambu Lab A1", feed.Current.PrinterName);
         Assert.NotEmpty(feed.RecentJobs);
+    }
+
+    [Fact]
+    public async Task GetPrintMonitorFeedAsync_ReturnsFallbackFeed_WhenApiReturns500OrInvalidJson()
+    {
+        var serverErrorHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("Server Error", HttpStatusCode.InternalServerError, "text/plain")));
+        var serverErrorFeed = await CreateClient(serverErrorHandler).GetPrintMonitorFeedAsync();
+
+        Assert.NotNull(serverErrorFeed.Current);
+        Assert.Equal("Bambu Lab A1", serverErrorFeed.Current.PrinterName);
+        Assert.NotEmpty(serverErrorFeed.RecentJobs);
+
+        var badJsonHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("{broken-json", HttpStatusCode.OK)));
+        var badJsonFeed = await CreateClient(badJsonHandler).GetPrintMonitorFeedAsync();
+
+        Assert.NotNull(badJsonFeed.Current);
+        Assert.Equal("Bambu Lab A1", badJsonFeed.Current.PrinterName);
+        Assert.NotEmpty(badJsonFeed.RecentJobs);
     }
 
     [Fact]
