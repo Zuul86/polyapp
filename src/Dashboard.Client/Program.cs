@@ -18,6 +18,7 @@ var resolvedApiUri = !string.IsNullOrWhiteSpace(apiBaseUrl)
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = resolvedApiUri });
 builder.Services.AddScoped<DashboardApiClient>();
 builder.Services.AddScoped<ITokenGeneratorJsInterop, TokenGeneratorJsInterop>();
+builder.Services.AddScoped<IThemeService, ThemeService>();
 
 var auth0Options = new Auth0Options();
 builder.Configuration.GetSection(Auth0Options.SectionName).Bind(auth0Options);
