@@ -1,0 +1,102 @@
+/* Theme 4: Neo-Brutalist Pop — Light Bold Graphic Poster */
+@layer theme {
+    .dashboard-themed[data-dashboard-theme="brutalist"] {
+        color-scheme: light;
+
+        /* Bold geometric sans & heavy poster display headers */
+        --dash-font-body: 'Space Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        --dash-font-heading: 'Arial Black', 'Segoe UI', system-ui, sans-serif;
+        --dash-heading-transform: uppercase;
+        --dash-heading-tracking: 0.015em;
+
+        /* Thick 2px inked borders & crisp 4px corners */
+        --dash-radius-card: 4px;
+        --dash-radius-inner: 4px;
+        --dash-radius-control: 4px;
+        --dash-radius-pill: 4px;
+        --dash-border-width: 2px;
+
+        /* Cool chalk dot-grid canvas, sunshine yellow sidebar, crisp white cards */
+        --dash-bg-canvas: #f3f1e7;
+        --dash-bg-pattern: radial-gradient(rgba(17, 17, 17, 0.14) 1.2px, transparent 1.2px);
+        --dash-bg-pattern-size: 18px 18px;
+        --dash-bg-sidebar: #fde047;
+        --dash-bg-topbar: #ffffff;
+        --dash-topbar-blur: 0px;
+        --dash-bg-card: #ffffff;
+        --dash-bg-inset: #f8f7f2;
+        --dash-bg-control: #ffffff;
+        --dash-bg-sidebar-card: #ffffff;
+
+        /* High-contrast jet-black ink */
+        --dash-text-heading: #111111;
+        --dash-text-body: #18181b;
+        --dash-text-secondary: #27272a;
+        --dash-text-muted: #3f3f46;
+        --dash-text-subtle: #52525b;
+        --dash-sidebar-text: #111111;
+        --dash-sidebar-heading: #111111;
+        --dash-sidebar-muted: #27272a;
+
+        /* Solid black ink borders everywhere */
+        --dash-border-default: #111111;
+        --dash-border-subtle: #111111;
+        --dash-border-strong: #111111;
+
+        /* Electric cobalt primary accent */
+        --dash-accent: #1d4ed8;
+        --dash-accent-hover: #1e40af;
+        --dash-accent-solid: #2563eb;
+        --dash-accent-fg: #ffffff;
+        --dash-accent-soft: #dbeafe;
+        --dash-accent-hover-bg: rgba(17, 17, 17, 0.08);
+        --dash-accent-border: #111111;
+
+        /* Punchy graphic semantic badges */
+        --dash-success: #16a34a;
+        --dash-success-text: #14532d;
+        --dash-success-soft: #bbf7d0;
+        --dash-success-border: #111111;
+
+        --dash-warning: #d97706;
+        --dash-warning-text: #78350f;
+        --dash-warning-soft: #fef08a;
+        --dash-warning-border: #111111;
+
+        --dash-danger: #dc2626;
+        --dash-danger-text: #7f1d1d;
+        --dash-danger-soft: #fecaca;
+        --dash-danger-border: #111111;
+
+        --dash-private-text: #581c87;
+        --dash-private-soft: #e9d5ff;
+        --dash-private-border: #111111;
+
+        /* Hard ink offset shadows & tactile pop hover */
+        --dash-shadow-card: 4px 4px 0 #111111;
+        --dash-shadow-tile-hover: 4px 4px 0 #2563eb;
+        --dash-shadow-btn: 2px 2px 0 #111111;
+        --dash-shadow-nav-active: 3px 3px 0 #111111;
+        --dash-tile-hover-transform: translate(-2px, -2px);
+        --dash-progress-fill: #2563eb;
+        --dash-nav-active-bg: #ffffff;
+        --dash-nav-active-text: #111111;
+        --dash-nav-active-border: #111111;
+
+        /* Button tokens */
+        --dash-btn-primary-bg: #2563eb;
+        --dash-btn-primary-hover-bg: #1d4ed8;
+        --dash-btn-primary-fg: #ffffff;
+        --dash-btn-primary-border: #111111;
+
+        --dash-btn-secondary-bg: #ffffff;
+        --dash-btn-secondary-hover-bg: #fde047;
+        --dash-btn-secondary-fg: #111111;
+        --dash-btn-secondary-border: #111111;
+
+        --dash-btn-info-bg: #dbeafe;
+        --dash-btn-info-hover-bg: #bfdbfe;
+        --dash-btn-info-fg: #111111;
+        --dash-btn-info-border: #111111;
+    }
+}
