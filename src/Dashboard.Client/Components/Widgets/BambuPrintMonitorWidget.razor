@@ -173,6 +173,10 @@
             await ApiClient.PostPrintStatusAsync(simulatedStatus);
             await LoadFeedAsync();
         }
+        catch (HttpRequestException)
+        {
+            // Keep current feed displayed if a live backend rejects the push (e.g. 401/403).
+        }
         finally
         {
             _isBusy = false;

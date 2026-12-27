@@ -88,4 +88,25 @@ public sealed class HealthMonitorWidgetTests : BunitContext
         var exception = Record.Exception(Dispose);
         Assert.Null(exception);
     }
+
+    [Fact]
+    public void RendersStaticModeBanner_AndSkipsHttpRequests_WhenStaticOnlyModeEnabled()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => throw new InvalidOperationException("HTTP must not be called in static mode"));
+        Services.AddSingleton(new DashboardApiClient(
+            new HttpClient(handler) { BaseAddress = new Uri("http://localhost:7071/") },
+            localStore: null,
+            options: new DashboardClientOptions { StaticOnlyMode = true }));
+
+        var cut = Render<HealthMonitorWidget>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Single(cut.FindAll(".health-status-banner.static-mode"));
+            Assert.Contains("Static Mode", cut.Markup);
+            Assert.Contains("Browser localStorage", cut.Markup);
+            Assert.DoesNotContain("Unreachable", cut.Markup);
+            Assert.Empty(handler.Requests);
+        });
+    }
 }

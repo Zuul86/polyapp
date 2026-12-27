@@ -112,4 +112,25 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
             Assert.Equal(HttpMethod.Get, handler.Requests[2].Method);
         });
     }
+
+    [Fact]
+    public void SimulateMqttPush_UpdatesFeedLocally_WhenApiOffline()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Offline"));
+        Services.AddSingleton(new DashboardApiClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:7071/")
+        }));
+
+        var cut = Render<BambuPrintMonitorWidget>();
+        cut.WaitForAssertion(() => Assert.Contains("68%", cut.Markup));
+
+        cut.Find("button.btn-outline-info").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("90%", cut.Markup);
+            Assert.Contains("Dual_Split_Token_40mm_PLA.3mf", cut.Markup);
+        });
+    }
 }

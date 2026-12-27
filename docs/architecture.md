@@ -99,3 +99,14 @@ The dashboard shell (`MainLayout`) uses a pure CSS custom-property token archite
   4. Register one `DashboardThemeDefinition` entry in `ThemeService.BuiltInThemes`.
 - **Mini-App Isolation & New-Tab Launching**: Dashboard links to `/tools/*` mini-apps (`NavMenu`, `Home`, `PrivateDashboard`, `QuickLauncherWidget`) open in a new tab (`target="_blank" rel="noopener noreferrer"`). Standalone mini-apps (such as [TokenGenerator.razor](../src/Dashboard.Client/Pages/TokenGenerator.razor)) declare `@layout MiniAppLayout` ([MiniAppLayout.razor](../src/Dashboard.Client/Layout/MiniAppLayout.razor)), which omits `.dashboard-themed` and `data-dashboard-theme` so Bootstrap and each mini-app's independent styling stay completely insulated from dashboard themes.
 
+---
+
+## 6. Offline `localStorage` Fallback & Static-Only Mode
+
+`Dashboard.Client` can run standalone without `Dashboard.Api` (for example, as a static Netlify deployment or when the local Functions host is stopped):
+
+- **Browser Storage Fallback**: [BrowserLocalFallbackStore.cs](../src/Dashboard.Client/Services/BrowserLocalFallbackStore.cs) (`ILocalFallbackStore`) persists Quick Launcher tiles (`miniapp-offline-widgets`), 3D Token presets (`miniapp-offline-tokens`), and Bambu Print Monitor simulations (`miniapp-offline-print-feed`) in `window.localStorage` with an in-memory session cache if storage is blocked or full.
+- **Automatic Static Mode**: [DashboardClientOptions.cs](../src/Dashboard.Client/Services/DashboardClientOptions.cs) activates `StaticOnlyMode` automatically when `UseStaticFallbackMode` is `true`, when `ApiBaseUrl` is blank, or when hosted on a non-loopback origin (e.g., `*.netlify.app`) while `ApiBaseUrl` still points to `localhost`. In Static Mode, `DashboardApiClient` skips all `/api/*` HTTP calls and `HealthMonitorWidget` displays **Static Mode (`Browser localStorage`)** without running the 30-second health timer.
+- **Error Fidelity**: When a live backend is reachable, HTTP `400`/`401`/`403` responses are never masked by the local fallback.
+
+
