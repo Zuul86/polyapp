@@ -71,7 +71,7 @@
                             }
                             else if (tile.IsInternal)
                             {
-                                <span class="tile-internal-badge">In-App</span>
+                                <span class="tile-internal-badge">Mini-App</span>
                             }
                             <button type="button"
                                     class="tile-delete-btn"
@@ -83,13 +83,13 @@
                     </div>
                     <a class="tile-body-link"
                        href="@tile.Url"
-                       target="@(tile.IsInternal ? "_self" : "_blank")"
-                       rel="@(tile.IsInternal ? "" : "noopener noreferrer")">
+                       target="_blank"
+                       rel="noopener noreferrer">
                         <h3 class="tile-title">@tile.Title</h3>
                         <p class="tile-desc">@tile.Description</p>
                         <div class="tile-footer">
                             <span class="tile-url">@tile.Url</span>
-                            <span class="tile-arrow">→</span>
+                            <span class="tile-arrow" aria-hidden="true">↗</span>
                         </div>
                     </a>
                 </div>

@@ -184,4 +184,23 @@ public sealed class QuickLauncherWidgetTests : BunitContext
             Assert.DoesNotContain("3D Token Generator", cut.Markup);
         });
     }
+
+    [Fact]
+    public void LauncherTiles_OpenInternalMiniAppsAndExternalLinksInNewTab()
+    {
+        RegisterApiClient([.. SampleWidgets]);
+
+        var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, false));
+
+        cut.WaitForAssertion(() =>
+        {
+            var links = cut.FindAll("a.tile-body-link");
+            Assert.Equal(2, links.Count);
+            Assert.All(links, link =>
+            {
+                Assert.Equal("_blank", link.GetAttribute("target"));
+                Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
+            });
+        });
+    }
 }

@@ -158,4 +158,47 @@ public sealed class ThemeAndLayoutTests : BunitContext
         Assert.Equal("_blank", link.GetAttribute("target"));
         Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
     }
+
+    [Fact]
+    public void MiniAppLayout_DoesNotApplyDashboardThemeClassesOrAttributes()
+    {
+        var cut = Render<MiniAppLayout>();
+
+        var shell = cut.Find(".miniapp-shell");
+        Assert.DoesNotContain("dashboard-themed", shell.ClassList);
+        Assert.Null(shell.GetAttribute("data-dashboard-theme"));
+    }
+
+    [Fact]
+    public void TokenGenerator_UsesMiniAppLayout()
+    {
+        var layoutAttr = typeof(Dashboard.Client.Pages.TokenGenerator)
+            .GetCustomAttributes(typeof(LayoutAttribute), inherit: true)
+            .OfType<LayoutAttribute>()
+            .SingleOrDefault();
+
+        Assert.NotNull(layoutAttr);
+        Assert.Equal(typeof(MiniAppLayout), layoutAttr.LayoutType);
+    }
+
+    [Fact]
+    public void HomeAndPrivateDashboard_MiniAppLinks_OpenInNewTab()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.JsonResponse(Array.Empty<object>())));
+        Services.AddSingleton(new DashboardApiClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:7071/")
+        }));
+
+        var homeCut = Render<Dashboard.Client.Pages.Home>();
+        var homeLink = homeCut.Find("a[href='tools/token-generator']");
+        Assert.Equal("_blank", homeLink.GetAttribute("target"));
+        Assert.Equal("noopener noreferrer", homeLink.GetAttribute("rel"));
+
+        var privateCut = Render<Dashboard.Client.Pages.PrivateDashboard>();
+        var privateLink = privateCut.Find("a[href='tools/token-generator']");
+        Assert.Equal("_blank", privateLink.GetAttribute("target"));
+        Assert.Equal("noopener noreferrer", privateLink.GetAttribute("rel"));
+    }
 }
