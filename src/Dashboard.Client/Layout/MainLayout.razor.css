@@ -15,6 +15,25 @@
     grid-template-columns: 72px minmax(0, 1fr);
 }
 
+.dashboard-shell ::deep .nav-label-compact {
+    display: none;
+}
+
+@media (min-width: 769px) {
+    .dashboard-shell.sidebar-collapsed ::deep .brand-text,
+    .dashboard-shell.sidebar-collapsed ::deep .nav-label,
+    .dashboard-shell.sidebar-collapsed ::deep .nav-badge,
+    .dashboard-shell.sidebar-collapsed ::deep .nav-external-icon,
+    .dashboard-shell.sidebar-collapsed ::deep .nav-label-full,
+    .dashboard-shell.sidebar-collapsed ::deep .sidebar-footer {
+        display: none;
+    }
+
+    .dashboard-shell.sidebar-collapsed ::deep .nav-label-compact {
+        display: inline;
+    }
+}
+
 .dashboard-sidebar {
     background: var(--dash-bg-sidebar, linear-gradient(180deg, #1e293b 0%, #0f172a 100%));
     border-right: var(--dash-border-width, 1px) solid var(--dash-border-default, #334155);
