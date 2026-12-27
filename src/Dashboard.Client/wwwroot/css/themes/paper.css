@@ -1,0 +1,103 @@
+/* Theme 2: Warm Paper — Light Editorial Daylight Studio */
+@layer theme {
+    .dashboard-themed[data-dashboard-theme="paper"] {
+        color-scheme: light;
+
+        /* Editorial serif headings paired with crisp humanist sans body */
+        --dash-font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+        --dash-font-heading: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, Cambria, serif;
+        --dash-heading-transform: none;
+        --dash-heading-tracking: -0.015em;
+
+        /* Refined medium radii & hairline rules */
+        --dash-radius-card: 0.65rem;
+        --dash-radius-inner: 0.5rem;
+        --dash-radius-control: 0.4rem;
+        --dash-radius-pill: 999px;
+        --dash-border-width: 1px;
+
+        /* Warm alabaster paper & ivory cards */
+        --dash-bg-canvas: #f5efe6;
+        --dash-bg-pattern: radial-gradient(rgba(120, 90, 60, 0.08) 1px, transparent 0);
+        --dash-bg-pattern-size: 18px 18px;
+        --dash-bg-sidebar: linear-gradient(180deg, #efe6d8 0%, #e7dac6 100%);
+        --dash-bg-topbar: rgba(255, 252, 247, 0.92);
+        --dash-topbar-blur: 10px;
+        --dash-bg-card: #fffdf9;
+        --dash-bg-inset: #f7f2ea;
+        --dash-bg-control: #fffdf9;
+        --dash-bg-sidebar-card: rgba(255, 253, 249, 0.78);
+
+        /* High-contrast warm charcoal ink */
+        --dash-text-heading: #1c1917;
+        --dash-text-body: #292524;
+        --dash-text-secondary: #44403c;
+        --dash-text-muted: #57534e;
+        --dash-text-subtle: #6b645c;
+        --dash-sidebar-text: #292524;
+        --dash-sidebar-heading: #1c1917;
+        --dash-sidebar-muted: #57534e;
+
+        /* Warm stone borders (--dash-border-control >= 3:1 on light paper) */
+        --dash-border-default: #c7b8a1;
+        --dash-border-subtle: #dfd4c3;
+        --dash-border-control: #78716c;
+        --dash-border-strong: #57534e;
+
+        /* Deep terracotta / burnt sienna accent (>= 4.5:1 on tinted pills & light paper) */
+        --dash-accent: #9a3412;
+        --dash-accent-hover: #7c2d12;
+        --dash-accent-solid: #9a3412;
+        --dash-accent-fg: #fffdf9;
+        --dash-accent-soft: rgba(154, 52, 18, 0.11);
+        --dash-accent-hover-bg: rgba(154, 52, 18, 0.08);
+        --dash-accent-border: rgba(124, 45, 18, 0.45);
+
+        /* Organic semantic colors (WCAG AA on light paper) */
+        --dash-success: #15803d;
+        --dash-success-text: #14532d;
+        --dash-success-soft: rgba(21, 128, 61, 0.11);
+        --dash-success-border: rgba(21, 128, 61, 0.4);
+
+        --dash-warning: #9a3412;
+        --dash-warning-text: #7c2d12;
+        --dash-warning-soft: rgba(217, 119, 6, 0.13);
+        --dash-warning-border: rgba(154, 52, 18, 0.42);
+
+        --dash-danger: #b91c1c;
+        --dash-danger-text: #991b1b;
+        --dash-danger-soft: rgba(185, 28, 28, 0.1);
+        --dash-danger-border: rgba(185, 28, 28, 0.42);
+
+        --dash-private-text: #5b21b6;
+        --dash-private-soft: rgba(109, 40, 217, 0.11);
+        --dash-private-border: rgba(91, 33, 182, 0.4);
+
+        /* Soft tactile shadows */
+        --dash-shadow-card: 0 2px 12px rgba(68, 49, 28, 0.08);
+        --dash-shadow-tile-hover: 0 6px 16px rgba(120, 74, 30, 0.14);
+        --dash-shadow-btn: 0 1px 2px rgba(68, 49, 28, 0.08);
+        --dash-shadow-nav-active: none;
+        --dash-tile-hover-transform: translateY(-2px);
+        --dash-progress-fill: linear-gradient(90deg, #9a3412 0%, #c2410c 100%);
+        --dash-nav-active-bg: rgba(154, 52, 18, 0.13);
+        --dash-nav-active-text: #7c2d12;
+        --dash-nav-active-border: rgba(124, 45, 18, 0.45);
+
+        /* Button tokens */
+        --dash-btn-primary-bg: #9a3412;
+        --dash-btn-primary-hover-bg: #7c2d12;
+        --dash-btn-primary-fg: #fffdf9;
+        --dash-btn-primary-border: #7c2d12;
+
+        --dash-btn-secondary-bg: #fffdf9;
+        --dash-btn-secondary-hover-bg: #efe6d8;
+        --dash-btn-secondary-fg: #292524;
+        --dash-btn-secondary-border: #78716c;
+
+        --dash-btn-info-bg: transparent;
+        --dash-btn-info-hover-bg: rgba(154, 52, 18, 0.11);
+        --dash-btn-info-fg: #7c2d12;
+        --dash-btn-info-border: #9a3412;
+    }
+}

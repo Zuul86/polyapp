@@ -1,0 +1,6 @@
+/* Theme 1: Midnight Slate — Dark Technical Cockpit (Default) */
+@layer theme {
+    .dashboard-themed[data-dashboard-theme="midnight"] {
+        color-scheme: dark;
+    }
+}

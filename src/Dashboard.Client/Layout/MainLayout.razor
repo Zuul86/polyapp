@@ -1,12 +1,28 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@inject IThemeService ThemeService
+@inject NavigationManager Navigation
+@implements IDisposable
 
-<div class="dashboard-shell @(_sidebarCollapsed ? "sidebar-collapsed" : "")">
-    <aside class="dashboard-sidebar">
-        <NavMenu IsCollapsed="_sidebarCollapsed" />
+<div class="dashboard-shell dashboard-themed @(_sidebarCollapsed ? "sidebar-collapsed" : "") @(_mobileDrawerOpen ? "mobile-drawer-open" : "")"
+     data-dashboard-theme="@ThemeService.CurrentTheme.Id"
+     @onkeydown="HandleKeyDown">
+    @if (_mobileDrawerOpen)
+    {
+        <button type="button"
+                class="sidebar-backdrop"
+                aria-label="Close navigation menu"
+                @onclick="CloseMobileDrawer"></button>
+    }
+
+    <aside id="dashboard-sidebar" class="dashboard-sidebar" aria-label="Dashboard navigation">
+        <NavMenu IsCollapsed="_sidebarCollapsed" OnCloseMobileDrawer="CloseMobileDrawer" />
     </aside>
 
     <div class="dashboard-main">
-        <TopBar OnToggleSidebar="ToggleSidebar" />
+        <TopBar IsSidebarCollapsed="_sidebarCollapsed"
+                IsMobileDrawerOpen="_mobileDrawerOpen"
+                OnToggleSidebar="ToggleDesktopSidebar"
+                OnToggleMobileDrawer="ToggleMobileDrawer" />
 
         <main class="dashboard-content">
             @Body
@@ -16,9 +32,72 @@
 
 @code {
     private bool _sidebarCollapsed;
+    private bool _mobileDrawerOpen;
 
-    private void ToggleSidebar()
+    protected override void OnInitialized()
+    {
+        ThemeService.ThemeChanged += OnThemeChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ThemeService.InitializeAsync();
+        }
+    }
+
+    private void ToggleDesktopSidebar()
     {
         _sidebarCollapsed = !_sidebarCollapsed;
+    }
+
+    private void ToggleMobileDrawer()
+    {
+        _mobileDrawerOpen = !_mobileDrawerOpen;
+    }
+
+    private void CloseMobileDrawer()
+    {
+        if (_mobileDrawerOpen)
+        {
+            _mobileDrawerOpen = false;
+        }
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (_mobileDrawerOpen && string.Equals(e.Key, "Escape", StringComparison.Ordinal))
+        {
+            CloseMobileDrawer();
+        }
+    }
+
+    private void OnThemeChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var relativePath = Navigation.ToBaseRelativePath(e.Location).TrimStart('/');
+        if (relativePath.Equals("tools", StringComparison.OrdinalIgnoreCase) ||
+            relativePath.StartsWith("tools/", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = ThemeService.SuspendForMiniAppAsync();
+        }
+
+        if (_mobileDrawerOpen)
+        {
+            _mobileDrawerOpen = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public void Dispose()
+    {
+        ThemeService.ThemeChanged -= OnThemeChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
     }
 }

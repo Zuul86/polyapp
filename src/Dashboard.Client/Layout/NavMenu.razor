@@ -1,55 +1,64 @@
-﻿<div class="sidebar-header">
-    <a class="sidebar-brand" href="">
-        <span class="brand-cube">◆</span>
-        @if (!IsCollapsed)
-        {
-            <span class="brand-text">MiniAppHub</span>
-        }
+<div class="sidebar-header">
+    <a class="sidebar-brand" href="" @onclick="CloseMobileDrawerAsync">
+        <span class="brand-cube" aria-hidden="true">◆</span>
+        <span class="brand-text">MiniAppHub</span>
     </a>
+    <button type="button"
+            class="mobile-drawer-close"
+            aria-label="Close navigation menu"
+            @onclick="CloseMobileDrawerAsync">
+        ×
+    </button>
 </div>
 
 <nav class="sidebar-nav">
-    <div class="nav-section-label">@(IsCollapsed ? "•••" : "VIEWS")</div>
+    <div class="nav-section-label">
+        <span class="nav-label-full">VIEWS</span>
+        <span class="nav-label-compact" aria-hidden="true">•••</span>
+    </div>
 
-    <NavLink class="sidebar-link" href="" Match="NavLinkMatch.All" title="Public Dashboard">
-        <span class="nav-icon">🌐</span>
-        @if (!IsCollapsed)
-        {
-            <span>Public View</span>
-        }
+    <NavLink class="sidebar-link" href="" Match="NavLinkMatch.All" title="Public Dashboard" @onclick="CloseMobileDrawerAsync">
+        <span class="nav-icon" aria-hidden="true">🌐</span>
+        <span class="nav-label">Public View</span>
     </NavLink>
 
-    <NavLink class="sidebar-link" href="private" title="Private Dashboard (Auth0 Protected)">
-        <span class="nav-icon">🔒</span>
-        @if (!IsCollapsed)
-        {
-            <span>Private View</span>
-            <span class="nav-badge">Auth0</span>
-        }
+    <NavLink class="sidebar-link" href="private" title="Private Dashboard (Auth0 Protected)" @onclick="CloseMobileDrawerAsync">
+        <span class="nav-icon" aria-hidden="true">🔒</span>
+        <span class="nav-label">Private View</span>
+        <span class="nav-badge">Auth0</span>
     </NavLink>
 
-    <div class="nav-section-label">@(IsCollapsed ? "•••" : "MINI-APPS")</div>
+    <div class="nav-section-label">
+        <span class="nav-label-full">MINI-APPS</span>
+        <span class="nav-label-compact" aria-hidden="true">•••</span>
+    </div>
 
-    <NavLink class="sidebar-link" href="tools/token-generator" title="In-Browser 3D Token Generator">
-        <span class="nav-icon">🪙</span>
-        @if (!IsCollapsed)
-        {
-            <span>3D Token Generator</span>
-        }
-    </NavLink>
+    <a class="sidebar-link"
+       href="tools/token-generator"
+       target="_blank"
+       rel="noopener noreferrer"
+       title="Open 3D Token Generator in a new tab"
+       @onclick="CloseMobileDrawerAsync">
+        <span class="nav-icon" aria-hidden="true">🪙</span>
+        <span class="nav-label">3D Token Generator</span>
+        <span class="nav-external-icon" aria-hidden="true">↗</span>
+    </a>
 </nav>
 
-@if (!IsCollapsed)
-{
-    <div class="sidebar-footer">
-        <div class="sidebar-footer-card">
-            <div class="footer-title">Stack Target</div>
-            <div class="footer-meta">.NET 10 • Blazor WASM • Azure Functions v4</div>
-        </div>
+<div class="sidebar-footer">
+    <div class="sidebar-footer-card">
+        <div class="footer-title">Stack Target</div>
+        <div class="footer-meta">.NET 10 • Blazor WASM • Azure Functions v4</div>
     </div>
-}
+</div>
 
 @code {
     [Parameter]
     public bool IsCollapsed { get; set; }
+
+    [Parameter]
+    public EventCallback OnCloseMobileDrawer { get; set; }
+
+    private Task CloseMobileDrawerAsync() =>
+        OnCloseMobileDrawer.HasDelegate ? OnCloseMobileDrawer.InvokeAsync() : Task.CompletedTask;
 }
