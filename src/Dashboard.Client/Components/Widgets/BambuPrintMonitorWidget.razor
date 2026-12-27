@@ -18,6 +18,11 @@
         </div>
     </div>
 
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div class="text-danger small mb-2" role="alert">@_errorMessage</div>
+    }
+
     @if (_feed?.Current is null)
     {
         <div class="empty-state">Loading Bambu Lab A1 status...</div>
@@ -106,6 +111,7 @@
     private PrintMonitorFeedDto? _feed;
     private bool _isBusy;
     private int _simulationStep;
+    private string? _errorMessage;
 
     protected override async Task OnInitializedAsync()
     {
@@ -120,11 +126,12 @@
     private async Task SimulateMqttPushAsync()
     {
         _isBusy = true;
+        _errorMessage = null;
         try
         {
-            _simulationStep = (_simulationStep + 1) % 3;
+            var nextStep = (_simulationStep + 1) % 3;
 
-            var simulatedStatus = _simulationStep switch
+            var simulatedStatus = nextStep switch
             {
                 1 => new PrintStatusDto
                 {
@@ -171,11 +178,12 @@
             };
 
             await ApiClient.PostPrintStatusAsync(simulatedStatus);
+            _simulationStep = nextStep;
             await LoadFeedAsync();
         }
-        catch (HttpRequestException)
+        catch (HttpRequestException ex)
         {
-            // Keep current feed displayed if a live backend rejects the push (e.g. 401/403).
+            _errorMessage = $"Failed to push simulated status: {ex.Message}";
         }
         finally
         {

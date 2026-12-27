@@ -483,18 +483,22 @@ public sealed class DashboardApiClientTests
     {
         var store = new InMemoryTestFallbackStore();
 
-        var unauthorizedHandler = new StubHttpMessageHandler((_, _) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)));
+        var unauthorizedHtmlHandler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.RawResponse("<html><body>401 Unauthorized</body></html>", HttpStatusCode.Unauthorized, "text/html")));
         var unauthorizedClient = new DashboardApiClient(
-            new HttpClient(unauthorizedHandler) { BaseAddress = new Uri("http://localhost:7071/") },
+            new HttpClient(unauthorizedHtmlHandler) { BaseAddress = new Uri("http://localhost:7071/") },
             store);
 
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            unauthorizedClient.GetWidgetsAsync(includePrivate: true));
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             unauthorizedClient.SaveWidgetAsync(new WidgetConfigDto { Id = "w-401", Title = "Nope", Url = "https://x.test" }));
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             unauthorizedClient.SaveTokenPresetAsync(new TokenPresetDto { Id = "p-401", Name = "Nope" }));
-        Assert.False(await unauthorizedClient.DeleteWidgetAsync("w-401"));
-        Assert.False(await unauthorizedClient.DeleteTokenPresetAsync("p-401"));
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            unauthorizedClient.PostPrintStatusAsync(new PrintStatusDto { Id = "s-401", JobName = "Nope" }));
+        Assert.False(await unauthorizedClient.DeleteWidgetAsync("widget-token-gen"));
+        Assert.False(await unauthorizedClient.DeleteTokenPresetAsync("preset-default-commemorative"));
 
         // Explicit user cancellation must not silently save offline
         using var cts = new CancellationTokenSource();

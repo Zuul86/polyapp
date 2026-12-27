@@ -103,4 +103,40 @@ public sealed class LocalFallbackStoreTests : BunitContext
         await store.RemoveAsync("mem-key");
         Assert.Null(await store.GetAsync<WidgetConfigDto>("mem-key"));
     }
+
+    [Fact]
+    public async Task BrowserLocalFallbackStore_ReturnsSessionValue_WhenSetItemThrowsQuotaExceededOverStaleLocalStorage()
+    {
+        var staleJson = """{"id":"w1","title":"Stale Value","url":"https://old.test"}""";
+        JSInterop.Setup<string?>("localStorage.getItem", "quota-key").SetResult(staleJson);
+        JSInterop.SetupVoid("localStorage.setItem", _ => true)
+            .SetException(new JSException("QuotaExceededError"));
+        JSInterop.SetupVoid("localStorage.removeItem", _ => true)
+            .SetException(new JSException("SecurityError"));
+
+        var store = new BrowserLocalFallbackStore(JSInterop.JSRuntime);
+        await store.SetAsync("quota-key", new WidgetConfigDto { Id = "w1", Title = "Fresh In-Memory", Url = "https://new.test" });
+
+        var loaded = await store.GetAsync<WidgetConfigDto>("quota-key");
+        Assert.NotNull(loaded);
+        Assert.Equal("Fresh In-Memory", loaded.Title);
+
+        await store.RemoveAsync("quota-key");
+        Assert.Null(await store.GetAsync<WidgetConfigDto>("quota-key"));
+    }
+
+    [Fact]
+    public async Task BrowserLocalFallbackStore_DoesNotResurrectExternallyClearedLocalStorageKey()
+    {
+        JSInterop.SetupVoid("localStorage.setItem", _ => true).SetVoidResult();
+
+        var store = new BrowserLocalFallbackStore(JSInterop.JSRuntime);
+        await store.SetAsync("sync-key", new WidgetConfigDto { Id = "w1", Title = "Synced", Url = "https://a.test" });
+
+        // Simulate user clearing site storage externally
+        JSInterop.Setup<string?>("localStorage.getItem", "sync-key").SetResult(null);
+
+        var loaded = await store.GetAsync<WidgetConfigDto>("sync-key");
+        Assert.Null(loaded);
+    }
 }

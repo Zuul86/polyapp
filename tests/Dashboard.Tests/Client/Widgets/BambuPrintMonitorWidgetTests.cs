@@ -133,4 +133,53 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
             Assert.Contains("Dual_Split_Token_40mm_PLA.3mf", cut.Markup);
         });
     }
+
+    [Fact]
+    public void SimulateMqttPush_ShowsInlineErrorAndPreservesStep_WhenBackendReturns401()
+    {
+        var currentFeed = CreateFeed(progress: 68);
+        var postAttempt = 0;
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.Method == HttpMethod.Post)
+            {
+                postAttempt++;
+                if (postAttempt == 1)
+                {
+                    return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
+                }
+
+                var body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "{}";
+                var posted = JsonSerializer.Deserialize<PrintStatusDto>(body)!;
+                currentFeed = currentFeed with { Current = posted };
+                return Task.FromResult(StubHttpMessageHandler.JsonResponse(posted));
+            }
+
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse(currentFeed));
+        });
+
+        Services.AddSingleton(new DashboardApiClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:7071/")
+        }));
+
+        var cut = Render<BambuPrintMonitorWidget>();
+        cut.WaitForAssertion(() => Assert.Contains("68%", cut.Markup));
+
+        // First push fails with 401 -> shows error, does not advance step
+        cut.Find("button.btn-outline-info").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Failed to push simulated status", cut.Markup);
+            Assert.Contains("68%", cut.Markup);
+        });
+
+        // Second push succeeds -> still executes step 1 (90%) and clears error
+        cut.Find("button.btn-outline-info").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("90%", cut.Markup);
+            Assert.DoesNotContain("Failed to push simulated status", cut.Markup);
+        });
+    }
 }

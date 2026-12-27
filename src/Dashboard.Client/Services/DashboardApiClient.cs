@@ -144,7 +144,7 @@ public sealed class DashboardApiClient
                         .ToList();
                 }
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsReadFallbackException(ex))
+            catch (Exception ex) when (IsBackendUnavailableException(ex, cancellationToken))
             {
                 // Fall back to localStorage / offline defaults when API host is unavailable
             }
@@ -164,7 +164,7 @@ public sealed class DashboardApiClient
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"api/items/{PartitionKeys.Widgets}", widget, cancellationToken);
-                if (!IsHtmlResponse(response))
+                if (!IsSpaHtmlFallback(response))
                 {
                     response.EnsureSuccessStatusCode();
                     return await response.Content.ReadFromJsonAsync<WidgetConfigDto>(cancellationToken: cancellationToken);
@@ -186,7 +186,7 @@ public sealed class DashboardApiClient
             try
             {
                 var response = await _httpClient.DeleteAsync($"api/items/{PartitionKeys.Widgets}/{Uri.EscapeDataString(id)}", cancellationToken);
-                if (!IsHtmlResponse(response) && (int)response.StatusCode < 500)
+                if (!IsSpaHtmlFallback(response) && (int)response.StatusCode < 500)
                 {
                     return response.IsSuccessStatusCode;
                 }
@@ -269,7 +269,7 @@ public sealed class DashboardApiClient
                         .ToList();
                 }
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsReadFallbackException(ex))
+            catch (Exception ex) when (IsBackendUnavailableException(ex, cancellationToken))
             {
                 // Fall back to localStorage / default preset when API host is unavailable
             }
@@ -290,7 +290,7 @@ public sealed class DashboardApiClient
             try
             {
                 var response = await _httpClient.PostAsJsonAsync($"api/items/{PartitionKeys.Tokens}", normalized, cancellationToken);
-                if (!IsHtmlResponse(response))
+                if (!IsSpaHtmlFallback(response))
                 {
                     response.EnsureSuccessStatusCode();
                     return await response.Content.ReadFromJsonAsync<TokenPresetDto>(cancellationToken: cancellationToken);
@@ -312,7 +312,7 @@ public sealed class DashboardApiClient
             try
             {
                 var response = await _httpClient.DeleteAsync($"api/items/{PartitionKeys.Tokens}/{Uri.EscapeDataString(id)}", cancellationToken);
-                if (!IsHtmlResponse(response) && (int)response.StatusCode < 500)
+                if (!IsSpaHtmlFallback(response) && (int)response.StatusCode < 500)
                 {
                     return response.IsSuccessStatusCode;
                 }
@@ -338,7 +338,7 @@ public sealed class DashboardApiClient
                     return feed;
                 }
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsReadFallbackException(ex))
+            catch (Exception ex) when (IsBackendUnavailableException(ex, cancellationToken))
             {
                 // Fall back to localStorage / sample print feed when API host is unavailable
             }
@@ -354,7 +354,7 @@ public sealed class DashboardApiClient
             try
             {
                 var response = await _httpClient.PostAsJsonAsync("api/print-status", status, cancellationToken);
-                if (!IsHtmlResponse(response))
+                if (!IsSpaHtmlFallback(response))
                 {
                     response.EnsureSuccessStatusCode();
                     return await response.Content.ReadFromJsonAsync<PrintStatusDto>(cancellationToken: cancellationToken);
@@ -516,11 +516,9 @@ public sealed class DashboardApiClient
         };
     }
 
-    private static bool IsHtmlResponse(HttpResponseMessage response) =>
+    private static bool IsSpaHtmlFallback(HttpResponseMessage response) =>
+        response.IsSuccessStatusCode &&
         string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsReadFallbackException(Exception ex) =>
-        ex is HttpRequestException or JsonException or NotSupportedException or TaskCanceledException;
 
     private static bool IsBackendUnavailableException(Exception ex, CancellationToken cancellationToken)
     {
