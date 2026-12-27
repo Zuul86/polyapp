@@ -11,11 +11,18 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 var apiBaseUrl = builder.Configuration["ApiBaseUrl"];
+var useStaticFallbackMode = builder.Configuration.GetValue<bool>("UseStaticFallbackMode");
+var clientOptions = DashboardClientOptions.Resolve(
+    apiBaseUrl,
+    builder.HostEnvironment.BaseAddress,
+    useStaticFallbackMode);
 var resolvedApiUri = !string.IsNullOrWhiteSpace(apiBaseUrl)
     ? new Uri(apiBaseUrl.TrimEnd('/') + "/")
     : new Uri(builder.HostEnvironment.BaseAddress);
 
+builder.Services.AddSingleton(clientOptions);
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = resolvedApiUri });
+builder.Services.AddScoped<ILocalFallbackStore, BrowserLocalFallbackStore>();
 builder.Services.AddScoped<DashboardApiClient>();
 builder.Services.AddScoped<ITokenGeneratorJsInterop, TokenGeneratorJsInterop>();
 builder.Services.AddScoped<IThemeService, ThemeService>();
