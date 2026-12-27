@@ -4,10 +4,32 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+        (function () {
+            var valid = { midnight: 'dark', paper: 'light', terminal: 'dark', brutalist: 'light' };
+            var isMiniApp = /^\/tools(\/|$)/i.test(window.location.pathname || '');
+            if (isMiniApp) {
+                document.documentElement.dataset.miniappRoute = 'true';
+                document.querySelector('meta[name="color-scheme"]').setAttribute('content', 'dark');
+                return;
+            }
+            var stored = null;
+            try { stored = window.localStorage.getItem('miniapp-dashboard-theme'); } catch (_) {}
+            var theme = stored && Object.prototype.hasOwnProperty.call(valid, stored) ? stored : 'midnight';
+            document.documentElement.dataset.dashboardTheme = theme;
+            document.querySelector('meta[name="color-scheme"]').setAttribute('content', valid[theme]);
+        })();
+    </script>
     <title>MiniAppHub Dashboard</title>
     <base href="/" />
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="css/themes/tokens.css" />
+    <link rel="stylesheet" href="css/themes/midnight.css" />
+    <link rel="stylesheet" href="css/themes/paper.css" />
+    <link rel="stylesheet" href="css/themes/terminal.css" />
+    <link rel="stylesheet" href="css/themes/brutalist.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link href="Dashboard.Client.styles.css" rel="stylesheet" />

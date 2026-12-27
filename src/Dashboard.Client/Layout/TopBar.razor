@@ -1,20 +1,50 @@
 @inject Auth0Options AuthOptions
 @inject IServiceProvider Services
-@inject NavigationManager Navigation
+@inject IThemeService ThemeService
+@implements IDisposable
 
 <header class="dashboard-topbar">
     <div class="topbar-left">
-        <button type="button" class="sidebar-toggle-btn" @onclick="OnToggleSidebar" title="Toggle navigation sidebar">
-            <span class="toggle-bars">☰</span>
+        <button type="button"
+                class="sidebar-toggle-btn desktop-sidebar-toggle-btn"
+                @onclick="OnToggleSidebar"
+                aria-expanded="@(!IsSidebarCollapsed ? "true" : "false")"
+                aria-controls="dashboard-sidebar"
+                aria-label="Toggle navigation sidebar"
+                title="Toggle navigation sidebar">
+            <span class="toggle-bars" aria-hidden="true">☰</span>
+        </button>
+        <button type="button"
+                class="sidebar-toggle-btn mobile-drawer-toggle-btn"
+                @onclick="OnToggleMobileDrawer"
+                aria-expanded="@(IsMobileDrawerOpen ? "true" : "false")"
+                aria-controls="dashboard-sidebar"
+                aria-label="Open navigation menu"
+                title="Open navigation menu">
+            <span class="toggle-bars" aria-hidden="true">☰</span>
         </button>
         <div class="topbar-breadcrumb">
-            <span class="brand-dot"></span>
+            <span class="brand-dot" aria-hidden="true"></span>
             <span class="topbar-title">Personal Mini-App Hub</span>
             <span class="topbar-tag">.NET 10 WASM</span>
         </div>
     </div>
 
     <div class="topbar-right">
+        <div class="theme-switcher" title="@ThemeService.CurrentTheme.Description">
+            <span class="theme-swatch-dot" aria-hidden="true"></span>
+            <select id="dashboard-theme-select"
+                    class="theme-select"
+                    aria-label="Dashboard theme"
+                    value="@ThemeService.CurrentTheme.Id"
+                    @onchange="OnThemeChangedAsync">
+                @foreach (var theme in ThemeService.Themes)
+                {
+                    <option value="@theme.Id">@theme.DisplayName</option>
+                }
+            </select>
+        </div>
+
         @if (!AuthOptions.IsConfiguredForLiveOidc && _devAuth is not null)
         {
             <div class="dev-auth-switcher" title="Local Auth0 Simulator (UseDevAuthFallback = true)">
@@ -40,7 +70,7 @@
         <AuthorizeView>
             <Authorized>
                 <div class="user-pill">
-                    <span class="status-dot online"></span>
+                    <span class="status-dot online" aria-hidden="true"></span>
                     <span class="user-name">@(context.User.Identity?.Name ?? "Authenticated")</span>
                     <span class="user-email">
                         @(context.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
@@ -54,7 +84,7 @@
             </Authorized>
             <NotAuthorized>
                 <div class="user-pill anonymous">
-                    <span class="status-dot"></span>
+                    <span class="status-dot" aria-hidden="true"></span>
                     <span>Anonymous</span>
                 </div>
                 @if (AuthOptions.IsConfiguredForLiveOidc)
@@ -70,15 +100,44 @@
     [Parameter]
     public EventCallback OnToggleSidebar { get; set; }
 
+    [Parameter]
+    public EventCallback OnToggleMobileDrawer { get; set; }
+
+    [Parameter]
+    public bool IsSidebarCollapsed { get; set; }
+
+    [Parameter]
+    public bool IsMobileDrawerOpen { get; set; }
+
     private DevAuthStateProvider? _devAuth;
 
     protected override void OnInitialized()
     {
         _devAuth = Services.GetService(typeof(DevAuthStateProvider)) as DevAuthStateProvider;
+        ThemeService.ThemeChanged += OnThemeServiceChanged;
+    }
+
+    private async Task OnThemeChangedAsync(ChangeEventArgs args)
+    {
+        var selectedId = args.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(selectedId))
+        {
+            await ThemeService.SetThemeAsync(selectedId);
+        }
+    }
+
+    private void OnThemeServiceChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void SetDevMode(DevAuthStateProvider.DevIdentityMode mode)
     {
         _devAuth?.SetIdentityMode(mode);
+    }
+
+    public void Dispose()
+    {
+        ThemeService.ThemeChanged -= OnThemeServiceChanged;
     }
 }

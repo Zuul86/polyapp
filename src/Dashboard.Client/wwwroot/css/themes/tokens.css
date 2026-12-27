@@ -1,0 +1,184 @@
+@layer base, theme;
+
+/* Sync CSS color-scheme with <meta name="color-scheme"> (Modern Web Guidance) */
+:root {
+    color-scheme: dark light;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+}
+
+/* Pre-hydration FOUC prevention (covers midnight + /tools/* dark canvas and light themes) */
+html[data-miniapp-route="true"],
+html[data-miniapp-route="true"] body,
+html:not([data-miniapp-route="true"])[data-dashboard-theme="midnight"],
+html:not([data-miniapp-route="true"])[data-dashboard-theme="midnight"] body {
+    background-color: #0f172a;
+    color: #e2e8f0;
+}
+
+html:not([data-miniapp-route="true"])[data-dashboard-theme="paper"],
+html:not([data-miniapp-route="true"])[data-dashboard-theme="paper"] body {
+    background-color: #f5efe6;
+    color: #292524;
+}
+
+html:not([data-miniapp-route="true"])[data-dashboard-theme="terminal"],
+html:not([data-miniapp-route="true"])[data-dashboard-theme="terminal"] body {
+    background-color: #050a07;
+    color: #b8f5d2;
+}
+
+html:not([data-miniapp-route="true"])[data-dashboard-theme="brutalist"],
+html:not([data-miniapp-route="true"])[data-dashboard-theme="brutalist"] body {
+    background-color: #f3f1e7;
+    color: #18181b;
+}
+
+@layer base {
+    /*
+     * Semantic Dashboard Design Token Contract
+     * All dashboard themes override these --dash-* variables under:
+     *   .dashboard-themed[data-dashboard-theme="<theme-id>"]
+     * Mini-apps render in MiniAppLayout (no .dashboard-themed class) and never inherit these overrides.
+     */
+    .dashboard-themed {
+        color-scheme: dark;
+
+        /* Typography */
+        --dash-font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        --dash-font-heading: var(--dash-font-body);
+        --dash-font-mono: ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, Consolas, monospace;
+        --dash-heading-transform: none;
+        --dash-heading-tracking: -0.01em;
+
+        /* Geometry */
+        --dash-radius-card: 0.85rem;
+        --dash-radius-inner: 0.65rem;
+        --dash-radius-control: 0.45rem;
+        --dash-radius-pill: 999px;
+        --dash-border-width: 1px;
+
+        /* Surfaces */
+        --dash-bg-canvas: #0f172a;
+        --dash-bg-pattern: none;
+        --dash-bg-pattern-size: auto;
+        --dash-bg-sidebar: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+        --dash-bg-topbar: rgba(30, 41, 59, 0.86);
+        --dash-topbar-blur: 8px;
+        --dash-bg-card: #1e293b;
+        --dash-bg-inset: #0f172a;
+        --dash-bg-control: #0f172a;
+        --dash-bg-sidebar-card: rgba(15, 23, 42, 0.65);
+
+        /* Text (WCAG AA >= 4.5:1 on both #0f172a and #1e293b) */
+        --dash-text-heading: #f8fafc;
+        --dash-text-body: #e2e8f0;
+        --dash-text-secondary: #cbd5e1;
+        --dash-text-muted: #94a3b8;
+        --dash-text-subtle: #94a3b8;
+        --dash-sidebar-text: #cbd5e1;
+        --dash-sidebar-heading: #f8fafc;
+        --dash-sidebar-muted: #94a3b8;
+
+        /* Borders (--dash-border-control >= 3:1 UI boundary contrast) */
+        --dash-border-default: #334155;
+        --dash-border-subtle: #1e293b;
+        --dash-border-control: #64748b;
+        --dash-border-strong: #94a3b8;
+
+        /* Brand & Accent */
+        --dash-accent: #38bdf8;
+        --dash-accent-hover: #7dd3fc;
+        --dash-accent-solid: #0369a1;
+        --dash-accent-fg: #ffffff;
+        --dash-accent-soft: rgba(56, 189, 248, 0.16);
+        --dash-accent-hover-bg: rgba(56, 189, 248, 0.1);
+        --dash-accent-border: rgba(56, 189, 248, 0.45);
+
+        /* Semantic Status */
+        --dash-success: #22c55e;
+        --dash-success-text: #4ade80;
+        --dash-success-soft: rgba(34, 197, 94, 0.14);
+        --dash-success-border: rgba(34, 197, 94, 0.45);
+
+        --dash-warning: #f59e0b;
+        --dash-warning-text: #fbbf24;
+        --dash-warning-soft: rgba(245, 158, 11, 0.18);
+        --dash-warning-border: rgba(245, 158, 11, 0.45);
+
+        --dash-danger: #ef4444;
+        --dash-danger-text: #f87171;
+        --dash-danger-soft: rgba(239, 68, 68, 0.14);
+        --dash-danger-border: rgba(239, 68, 68, 0.45);
+
+        --dash-private-text: #c084fc;
+        --dash-private-soft: rgba(168, 85, 247, 0.2);
+        --dash-private-border: rgba(168, 85, 247, 0.45);
+
+        /* Elevation & Motion */
+        --dash-shadow-card: 0 8px 24px rgba(0, 0, 0, 0.25);
+        --dash-shadow-tile-hover: 0 6px 18px rgba(56, 189, 248, 0.12);
+        --dash-shadow-btn: none;
+        --dash-shadow-nav-active: none;
+        --dash-tile-hover-transform: translateY(-2px);
+        --dash-progress-fill: linear-gradient(90deg, #00ae42 0%, #4ade80 100%);
+        --dash-nav-active-bg: rgba(56, 189, 248, 0.18);
+        --dash-nav-active-text: #38bdf8;
+        --dash-nav-active-border: rgba(56, 189, 248, 0.45);
+
+        /* Button tokens (WCAG AA >= 4.5:1 label & >= 3:1 border) */
+        --dash-btn-primary-bg: #0369a1;
+        --dash-btn-primary-hover-bg: #075985;
+        --dash-btn-primary-fg: #ffffff;
+        --dash-btn-primary-border: #38bdf8;
+
+        --dash-btn-secondary-bg: transparent;
+        --dash-btn-secondary-hover-bg: rgba(148, 163, 184, 0.12);
+        --dash-btn-secondary-fg: #e2e8f0;
+        --dash-btn-secondary-border: #64748b;
+
+        --dash-btn-info-bg: transparent;
+        --dash-btn-info-hover-bg: rgba(56, 189, 248, 0.15);
+        --dash-btn-info-fg: #38bdf8;
+        --dash-btn-info-border: #38bdf8;
+    }
+}
+
+/* Forced Colors / High Contrast Mode resilience */
+@media (forced-colors: active) {
+    .dashboard-themed {
+        --dash-bg-canvas: Canvas;
+        --dash-bg-pattern: none;
+        --dash-bg-sidebar: Canvas;
+        --dash-bg-topbar: Canvas;
+        --dash-bg-card: Canvas;
+        --dash-bg-inset: Canvas;
+        --dash-bg-control: ButtonFace;
+        --dash-bg-sidebar-card: Canvas;
+        --dash-text-heading: CanvasText;
+        --dash-text-body: CanvasText;
+        --dash-text-secondary: CanvasText;
+        --dash-text-muted: GrayText;
+        --dash-text-subtle: GrayText;
+        --dash-sidebar-text: CanvasText;
+        --dash-sidebar-heading: CanvasText;
+        --dash-sidebar-muted: GrayText;
+        --dash-border-default: CanvasText;
+        --dash-border-subtle: CanvasText;
+        --dash-border-control: ButtonText;
+        --dash-border-strong: Highlight;
+        --dash-accent: Highlight;
+        --dash-accent-fg: HighlightText;
+        --dash-progress-fill: Highlight;
+        --dash-shadow-card: none;
+        --dash-shadow-tile-hover: none;
+        --dash-shadow-btn: none;
+        --dash-shadow-nav-active: none;
+    }
+}
