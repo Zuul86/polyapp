@@ -38,39 +38,40 @@
         --dash-sidebar-heading: #1c1917;
         --dash-sidebar-muted: #57534e;
 
-        /* Warm stone borders */
-        --dash-border-default: #d8cbb8;
-        --dash-border-subtle: #e7ddce;
-        --dash-border-strong: #bba98f;
+        /* Warm stone borders (--dash-border-control >= 3:1 on light paper) */
+        --dash-border-default: #c7b8a1;
+        --dash-border-subtle: #dfd4c3;
+        --dash-border-control: #78716c;
+        --dash-border-strong: #57534e;
 
-        /* Terracotta / burnt sienna accent */
-        --dash-accent: #b45309;
-        --dash-accent-hover: #92400e;
-        --dash-accent-solid: #b45309;
+        /* Deep terracotta / burnt sienna accent (>= 4.5:1 on tinted pills & light paper) */
+        --dash-accent: #9a3412;
+        --dash-accent-hover: #7c2d12;
+        --dash-accent-solid: #9a3412;
         --dash-accent-fg: #fffdf9;
-        --dash-accent-soft: rgba(180, 83, 9, 0.11);
-        --dash-accent-hover-bg: rgba(180, 83, 9, 0.08);
-        --dash-accent-border: rgba(180, 83, 9, 0.34);
+        --dash-accent-soft: rgba(154, 52, 18, 0.11);
+        --dash-accent-hover-bg: rgba(154, 52, 18, 0.08);
+        --dash-accent-border: rgba(124, 45, 18, 0.45);
 
         /* Organic semantic colors (WCAG AA on light paper) */
         --dash-success: #15803d;
-        --dash-success-text: #166534;
+        --dash-success-text: #14532d;
         --dash-success-soft: rgba(21, 128, 61, 0.11);
-        --dash-success-border: rgba(21, 128, 61, 0.32);
+        --dash-success-border: rgba(21, 128, 61, 0.4);
 
-        --dash-warning: #b45309;
-        --dash-warning-text: #92400e;
+        --dash-warning: #9a3412;
+        --dash-warning-text: #7c2d12;
         --dash-warning-soft: rgba(217, 119, 6, 0.13);
-        --dash-warning-border: rgba(180, 83, 9, 0.35);
+        --dash-warning-border: rgba(154, 52, 18, 0.42);
 
         --dash-danger: #b91c1c;
         --dash-danger-text: #991b1b;
         --dash-danger-soft: rgba(185, 28, 28, 0.1);
-        --dash-danger-border: rgba(185, 28, 28, 0.35);
+        --dash-danger-border: rgba(185, 28, 28, 0.42);
 
-        --dash-private-text: #6d28d9;
+        --dash-private-text: #5b21b6;
         --dash-private-soft: rgba(109, 40, 217, 0.11);
-        --dash-private-border: rgba(109, 40, 217, 0.32);
+        --dash-private-border: rgba(91, 33, 182, 0.4);
 
         /* Soft tactile shadows */
         --dash-shadow-card: 0 2px 12px rgba(68, 49, 28, 0.08);
@@ -78,25 +79,25 @@
         --dash-shadow-btn: 0 1px 2px rgba(68, 49, 28, 0.08);
         --dash-shadow-nav-active: none;
         --dash-tile-hover-transform: translateY(-2px);
-        --dash-progress-fill: linear-gradient(90deg, #b45309 0%, #d97706 100%);
-        --dash-nav-active-bg: rgba(180, 83, 9, 0.13);
-        --dash-nav-active-text: #92400e;
-        --dash-nav-active-border: rgba(180, 83, 9, 0.35);
+        --dash-progress-fill: linear-gradient(90deg, #9a3412 0%, #c2410c 100%);
+        --dash-nav-active-bg: rgba(154, 52, 18, 0.13);
+        --dash-nav-active-text: #7c2d12;
+        --dash-nav-active-border: rgba(124, 45, 18, 0.45);
 
         /* Button tokens */
-        --dash-btn-primary-bg: #b45309;
-        --dash-btn-primary-hover-bg: #92400e;
+        --dash-btn-primary-bg: #9a3412;
+        --dash-btn-primary-hover-bg: #7c2d12;
         --dash-btn-primary-fg: #fffdf9;
-        --dash-btn-primary-border: #92400e;
+        --dash-btn-primary-border: #7c2d12;
 
         --dash-btn-secondary-bg: #fffdf9;
         --dash-btn-secondary-hover-bg: #efe6d8;
         --dash-btn-secondary-fg: #292524;
-        --dash-btn-secondary-border: #bba98f;
+        --dash-btn-secondary-border: #78716c;
 
         --dash-btn-info-bg: transparent;
-        --dash-btn-info-hover-bg: rgba(180, 83, 9, 0.11);
-        --dash-btn-info-fg: #92400e;
-        --dash-btn-info-border: rgba(180, 83, 9, 0.45);
+        --dash-btn-info-hover-bg: rgba(154, 52, 18, 0.11);
+        --dash-btn-info-fg: #7c2d12;
+        --dash-btn-info-border: #9a3412;
     }
 }

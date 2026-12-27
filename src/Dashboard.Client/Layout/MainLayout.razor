@@ -19,7 +19,10 @@
     </aside>
 
     <div class="dashboard-main">
-        <TopBar IsMobileDrawerOpen="_mobileDrawerOpen" OnToggleSidebar="ToggleSidebar" />
+        <TopBar IsSidebarCollapsed="_sidebarCollapsed"
+                IsMobileDrawerOpen="_mobileDrawerOpen"
+                OnToggleSidebar="ToggleDesktopSidebar"
+                OnToggleMobileDrawer="ToggleMobileDrawer" />
 
         <main class="dashboard-content">
             @Body
@@ -45,9 +48,13 @@
         }
     }
 
-    private void ToggleSidebar()
+    private void ToggleDesktopSidebar()
     {
         _sidebarCollapsed = !_sidebarCollapsed;
+    }
+
+    private void ToggleMobileDrawer()
+    {
         _mobileDrawerOpen = !_mobileDrawerOpen;
     }
 
@@ -74,6 +81,13 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        var relativePath = Navigation.ToBaseRelativePath(e.Location).TrimStart('/');
+        if (relativePath.Equals("tools", StringComparison.OrdinalIgnoreCase) ||
+            relativePath.StartsWith("tools/", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = ThemeService.SuspendForMiniAppAsync();
+        }
+
         if (_mobileDrawerOpen)
         {
             _mobileDrawerOpen = false;

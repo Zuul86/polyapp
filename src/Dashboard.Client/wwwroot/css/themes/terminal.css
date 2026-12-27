@@ -44,9 +44,10 @@
         --dash-sidebar-heading: #4dff9e;
         --dash-sidebar-muted: #65c28f;
 
-        /* Crisp terminal borders */
-        --dash-border-default: #1c5737;
-        --dash-border-subtle: #123622;
+        /* Crisp terminal borders (>= 3:1 UI boundary contrast) */
+        --dash-border-default: #227a4b;
+        --dash-border-subtle: #154a2e;
+        --dash-border-control: #2aa363;
         --dash-border-strong: #22ff88;
 
         /* Luminous emerald phosphor accent */
@@ -104,7 +105,7 @@
         --dash-btn-secondary-bg: #050c08;
         --dash-btn-secondary-hover-bg: rgba(34, 255, 136, 0.12);
         --dash-btn-secondary-fg: #8be2b1;
-        --dash-btn-secondary-border: #1c5737;
+        --dash-btn-secondary-border: #2aa363;
 
         --dash-btn-info-bg: transparent;
         --dash-btn-info-hover-bg: rgba(34, 255, 136, 0.15);

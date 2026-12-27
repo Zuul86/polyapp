@@ -6,11 +6,21 @@
 <header class="dashboard-topbar">
     <div class="topbar-left">
         <button type="button"
-                class="sidebar-toggle-btn"
+                class="sidebar-toggle-btn desktop-sidebar-toggle-btn"
                 @onclick="OnToggleSidebar"
-                aria-expanded="@IsMobileDrawerOpen"
+                aria-expanded="@(!IsSidebarCollapsed ? "true" : "false")"
                 aria-controls="dashboard-sidebar"
+                aria-label="Toggle navigation sidebar"
                 title="Toggle navigation sidebar">
+            <span class="toggle-bars" aria-hidden="true">☰</span>
+        </button>
+        <button type="button"
+                class="sidebar-toggle-btn mobile-drawer-toggle-btn"
+                @onclick="OnToggleMobileDrawer"
+                aria-expanded="@(IsMobileDrawerOpen ? "true" : "false")"
+                aria-controls="dashboard-sidebar"
+                aria-label="Open navigation menu"
+                title="Open navigation menu">
             <span class="toggle-bars" aria-hidden="true">☰</span>
         </button>
         <div class="topbar-breadcrumb">
@@ -89,6 +99,12 @@
 @code {
     [Parameter]
     public EventCallback OnToggleSidebar { get; set; }
+
+    [Parameter]
+    public EventCallback OnToggleMobileDrawer { get; set; }
+
+    [Parameter]
+    public bool IsSidebarCollapsed { get; set; }
 
     [Parameter]
     public bool IsMobileDrawerOpen { get; set; }

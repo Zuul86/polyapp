@@ -35,6 +35,7 @@ function updateColorSchemeMeta(colorScheme) {
 }
 
 function applyToDocument(themeId, colorScheme) {
+    delete document.documentElement.dataset.miniappRoute;
     document.documentElement.dataset.dashboardTheme = themeId;
     updateColorSchemeMeta(colorScheme || COLOR_SCHEMES[themeId] || 'dark');
 }
@@ -65,6 +66,13 @@ export function initTheme(dotNetRef, storageKey, validThemeIds, defaultThemeId) 
 export function applyTheme(themeId, colorScheme, storageKey) {
     applyToDocument(themeId, colorScheme);
     safeSet(storageKey, themeId);
+}
+
+export function enterMiniAppMode() {
+    dispose();
+    delete document.documentElement.dataset.dashboardTheme;
+    document.documentElement.dataset.miniappRoute = 'true';
+    updateColorSchemeMeta('dark');
 }
 
 export function dispose() {

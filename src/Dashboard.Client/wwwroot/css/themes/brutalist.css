@@ -41,6 +41,7 @@
         /* Solid black ink borders everywhere */
         --dash-border-default: #111111;
         --dash-border-subtle: #111111;
+        --dash-border-control: #111111;
         --dash-border-strong: #111111;
 
         /* Electric cobalt primary accent */

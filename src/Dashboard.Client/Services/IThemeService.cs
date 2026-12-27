@@ -10,5 +10,7 @@ public interface IThemeService : IAsyncDisposable
 
     ValueTask InitializeAsync(CancellationToken cancellationToken = default);
 
+    ValueTask SuspendForMiniAppAsync(CancellationToken cancellationToken = default);
+
     ValueTask SetThemeAsync(string themeId, CancellationToken cancellationToken = default);
 }

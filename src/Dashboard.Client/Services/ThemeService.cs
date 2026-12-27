@@ -98,6 +98,28 @@ public sealed class ThemeService : IThemeService
         }
     }
 
+    public async ValueTask SuspendForMiniAppAsync(CancellationToken cancellationToken = default)
+    {
+        _initialized = false;
+
+        if (!_moduleTask.IsValueCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            var module = await _moduleTask.Value;
+            await module.InvokeVoidAsync("enterMiniAppMode", cancellationToken);
+        }
+        catch (JSException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
     public async ValueTask SetThemeAsync(string themeId, CancellationToken cancellationToken = default)
     {
         var resolved = FindTheme(themeId);

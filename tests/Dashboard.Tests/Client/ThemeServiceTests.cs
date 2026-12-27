@@ -133,4 +133,24 @@ public sealed class ThemeServiceTests : BunitContext
         var exception = await Record.ExceptionAsync(() => service.DisposeAsync().AsTask());
         Assert.Null(exception);
     }
+
+    [Fact]
+    public async Task SuspendForMiniAppAsync_InvokesEnterMiniAppMode_AndAllowsReinitialization()
+    {
+        var moduleInterop = JSInterop.SetupModule("./js/themeInterop.js");
+        moduleInterop.Setup<string>("initTheme", _ => true).SetResult("brutalist");
+        moduleInterop.SetupVoid("applyTheme", "brutalist", "light", ThemeService.StorageKey).SetVoidResult();
+        moduleInterop.SetupVoid("enterMiniAppMode").SetVoidResult();
+        moduleInterop.SetupVoid("dispose").SetVoidResult();
+
+        await using var service = new ThemeService(JSInterop.JSRuntime);
+
+        await service.InitializeAsync();
+        await service.SuspendForMiniAppAsync();
+        await service.InitializeAsync();
+
+        moduleInterop.VerifyInvoke("enterMiniAppMode", calledTimes: 1);
+        moduleInterop.VerifyInvoke("initTheme", calledTimes: 2);
+        moduleInterop.VerifyInvoke("applyTheme", calledTimes: 2);
+    }
 }

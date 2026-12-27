@@ -30,7 +30,7 @@
 .mobile-drawer-close {
     display: none;
     background: var(--dash-bg-control, transparent);
-    border: var(--dash-border-width, 1px) solid var(--dash-border-default, #334155);
+    border: var(--dash-border-width, 1px) solid var(--dash-border-control, #64748b);
     color: var(--dash-sidebar-heading, #f8fafc);
     border-radius: var(--dash-radius-control, 0.4rem);
     min-width: 44px;

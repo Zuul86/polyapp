@@ -28,6 +28,8 @@ public sealed class ThemeAndLayoutTests : BunitContext
 
         public int InitializeCalls { get; private set; }
 
+        public int SuspendCalls { get; private set; }
+
         public List<string> SetThemeCalls { get; } = [];
 
         public event Action? ThemeChanged;
@@ -40,6 +42,12 @@ public sealed class ThemeAndLayoutTests : BunitContext
         public ValueTask InitializeAsync(CancellationToken cancellationToken = default)
         {
             InitializeCalls++;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask SuspendForMiniAppAsync(CancellationToken cancellationToken = default)
+        {
+            SuspendCalls++;
             return ValueTask.CompletedTask;
         }
 
@@ -119,34 +127,80 @@ public sealed class ThemeAndLayoutTests : BunitContext
     }
 
     [Fact]
-    public void MainLayout_MobileDrawer_OpensOnToggle_AndClosesOnBackdropClickAndEscapeAndNavigation()
+    public void MainLayout_DesktopCollapseAndMobileDrawer_AreIndependent_AndEmitStringAriaExpanded()
     {
         RegisterLayoutServices();
 
         var cut = Render<CascadingAuthenticationState>(p =>
             p.AddChildContent<MainLayout>());
 
-        var shell = cut.Find(".dashboard-shell");
-        Assert.DoesNotContain("mobile-drawer-open", shell.ClassList);
+        var desktopToggle = cut.Find(".desktop-sidebar-toggle-btn");
+        var mobileToggle = cut.Find(".mobile-drawer-toggle-btn");
 
-        // Open via toggle button -> close via backdrop
-        cut.Find(".sidebar-toggle-btn").Click();
+        Assert.Equal("true", desktopToggle.GetAttribute("aria-expanded"));
+        Assert.Equal("false", mobileToggle.GetAttribute("aria-expanded"));
+
+        // Desktop collapse does NOT open mobile drawer
+        desktopToggle.Click();
+        Assert.Contains("sidebar-collapsed", cut.Find(".dashboard-shell").ClassList);
+        Assert.DoesNotContain("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
+        Assert.Equal("false", cut.Find(".desktop-sidebar-toggle-btn").GetAttribute("aria-expanded"));
+        Assert.Equal("false", cut.Find(".mobile-drawer-toggle-btn").GetAttribute("aria-expanded"));
+
+        // Mobile drawer toggle does NOT mutate desktop collapsed state
+        cut.Find(".mobile-drawer-toggle-btn").Click();
+        Assert.Contains("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
+        Assert.Contains("sidebar-collapsed", cut.Find(".dashboard-shell").ClassList);
+        Assert.Equal("true", cut.Find(".mobile-drawer-toggle-btn").GetAttribute("aria-expanded"));
+
+        // Close via mobile close button
+        cut.Find(".mobile-drawer-close").Click();
+        Assert.DoesNotContain("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
+        Assert.Equal("false", cut.Find(".mobile-drawer-toggle-btn").GetAttribute("aria-expanded"));
+    }
+
+    [Fact]
+    public void MainLayout_MobileDrawer_ClosesOnBackdropClickAndEscapeAndNavigation()
+    {
+        RegisterLayoutServices();
+
+        var cut = Render<CascadingAuthenticationState>(p =>
+            p.AddChildContent<MainLayout>());
+
+        Assert.DoesNotContain("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
+
+        // Open via mobile toggle -> close via backdrop
+        cut.Find(".mobile-drawer-toggle-btn").Click();
         Assert.Contains("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
         cut.Find(".sidebar-backdrop").Click();
         Assert.DoesNotContain("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
 
         // Open again -> close via Escape key
-        cut.Find(".sidebar-toggle-btn").Click();
+        cut.Find(".mobile-drawer-toggle-btn").Click();
         Assert.Contains("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
         cut.Find(".dashboard-shell").KeyDown(new KeyboardEventArgs { Key = "Escape" });
         Assert.DoesNotContain("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
 
         // Open again -> close on navigation
-        cut.Find(".sidebar-toggle-btn").Click();
+        cut.Find(".mobile-drawer-toggle-btn").Click();
         Assert.Contains("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
         var nav = Services.GetRequiredService<NavigationManager>();
         cut.InvokeAsync(() => nav.NavigateTo("/private"));
         Assert.DoesNotContain("mobile-drawer-open", cut.Find(".dashboard-shell").ClassList);
+    }
+
+    [Fact]
+    public void MainLayout_SuspendsThemeService_WhenNavigatingToMiniAppRoute()
+    {
+        var themeService = RegisterLayoutServices();
+
+        var cut = Render<CascadingAuthenticationState>(p =>
+            p.AddChildContent<MainLayout>());
+
+        var nav = Services.GetRequiredService<NavigationManager>();
+        cut.InvokeAsync(() => nav.NavigateTo("/tools/token-generator"));
+
+        Assert.Equal(1, themeService.SuspendCalls);
     }
 
     [Fact]
