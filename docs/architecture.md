@@ -82,3 +82,19 @@ The 3D Token Generator mini-app executes 100% in the user's browser to eliminate
   - Parametric cylinder/rim generation, curved polar rim text, and SVG/heightmap face embossing/engraving.
   - Horizontal split-body slicing at `Z = 0` with cylindrical alignment pins and clearance-compensated keyway sockets for support-free FDM printing.
   - Direct binary `.stl` export in the browser via `STLExporter`.
+
+---
+
+## 5. Dashboard Theme System & Mini-App Isolation
+
+The dashboard shell (`MainLayout`) uses a pure CSS custom-property token architecture so themes can be swapped or expanded without introducing a Node build pipeline or affecting standalone mini-apps:
+
+- **Token Contract & Cascade Layers**: [tokens.css](../src/Dashboard.Client/wwwroot/css/themes/tokens.css) declares `@layer base, theme, components;` and defines `--dash-*` semantic tokens (palette, `color-scheme`, typography, corner radii, border widths, shadows, surface textures, and button treatments) plus `@media (forced-colors: active)` fallbacks.
+- **Built-In Themes**: One stylesheet per theme under `src/Dashboard.Client/wwwroot/css/themes/` (`midnight.css`, `paper.css`, `terminal.css`, `brutalist.css`), scoped under `.dashboard-themed[data-dashboard-theme="<id>"]`.
+- **State, Persistence & Zero-FOUC**: [ThemeService.cs](../src/Dashboard.Client/Services/ThemeService.cs) and [themeInterop.js](../src/Dashboard.Client/wwwroot/js/themeInterop.js) persist the selected theme in `localStorage` (`miniapp-dashboard-theme`), synchronize `<meta name="color-scheme">`, and listen for cross-tab `storage` events. A synchronous inline `<script>` in [index.html](../src/Dashboard.Client/wwwroot/index.html) applies the stored theme before Blazor boots (skipping `/tools/*` routes).
+- **Adding a New Theme**:
+  1. Add a new CSS file under `src/Dashboard.Client/wwwroot/css/themes/<id>.css` overriding `--dash-*` under `.dashboard-themed[data-dashboard-theme="<id>"]`.
+  2. Link the stylesheet and add the theme ID/color-scheme pair in [index.html](../src/Dashboard.Client/wwwroot/index.html) (and `COLOR_SCHEMES` in `themeInterop.js`).
+  3. Register one `DashboardThemeDefinition` entry in `ThemeService.BuiltInThemes`.
+- **Mini-App Isolation & New-Tab Launching**: Dashboard links to `/tools/*` mini-apps (`NavMenu`, `Home`, `PrivateDashboard`, `QuickLauncherWidget`) open in a new tab (`target="_blank" rel="noopener noreferrer"`). Standalone mini-apps (such as [TokenGenerator.razor](../src/Dashboard.Client/Pages/TokenGenerator.razor)) declare `@layout MiniAppLayout` ([MiniAppLayout.razor](../src/Dashboard.Client/Layout/MiniAppLayout.razor)), which omits `.dashboard-themed` and `data-dashboard-theme` so Bootstrap and each mini-app's independent styling stay completely insulated from dashboard themes.
+
