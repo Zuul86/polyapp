@@ -5,12 +5,19 @@
     <div class="widget-header">
         <div>
             <h2 class="widget-title">Backend Service Health Monitor</h2>
-            <p class="widget-subtitle">Azure Functions v4 (.NET 10 Isolated Worker)</p>
+            <p class="widget-subtitle">
+                @(ApiClient.IsStaticOnlyMode
+                    ? "Standalone Static Mode (Browser-Only)"
+                    : "Azure Functions v4 (.NET 10 Isolated Worker)")
+            </p>
         </div>
 
-        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="PollHealthAsync" disabled="@_isPolling">
-            @(_isPolling ? "Polling..." : "Refresh")
-        </button>
+        @if (!ApiClient.IsStaticOnlyMode)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="PollHealthAsync" disabled="@_isPolling">
+                @(_isPolling ? "Polling..." : "Refresh")
+            </button>
+        }
     </div>
 
     @if (_lastResult is null)
@@ -19,19 +26,22 @@
     }
     else
     {
-        <div class="health-status-banner @(_lastResult.IsOnline ? "healthy" : "degraded")">
+        <div class="health-status-banner @GetBannerCssClass(_lastResult)">
             <span class="status-indicator"></span>
             <div class="status-main">
-                <strong>@(_lastResult.IsOnline ? (_lastResult.Payload?.Status ?? "Healthy") : "Unreachable")</strong>
-                <span class="status-sub">
-                    @(_lastResult.IsOnline
-                        ? $"Connected to {_lastResult.Payload?.Service}"
-                        : $"Backend offline ({_lastResult.ErrorMessage})")
-                </span>
+                <strong>@GetStatusHeadline(_lastResult)</strong>
+                <span class="status-sub">@GetStatusSubtitle(_lastResult)</span>
             </div>
             <div class="latency-badge">
-                <span class="latency-value">@_lastResult.LatencyMs</span>
-                <span class="latency-unit">ms</span>
+                @if (_lastResult.IsStaticMode)
+                {
+                    <span class="latency-value">Local</span>
+                }
+                else
+                {
+                    <span class="latency-value">@_lastResult.LatencyMs</span>
+                    <span class="latency-unit">ms</span>
+                }
             </div>
         </div>
 
@@ -47,7 +57,9 @@
             <div class="metric-box">
                 <span class="metric-label">Uptime</span>
                 <span class="metric-value">
-                    @(_lastResult.Payload is not null ? $"{_lastResult.Payload.UptimeSeconds}s" : "—")
+                    @(_lastResult.IsStaticMode
+                        ? "Static"
+                        : _lastResult.Payload is not null ? $"{_lastResult.Payload.UptimeSeconds}s" : "—")
                 </span>
             </div>
             <div class="metric-box">
@@ -68,9 +80,13 @@
     protected override async Task OnInitializedAsync()
     {
         await PollHealthAsync();
-        _cts = new CancellationTokenSource();
-        _timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
-        _ = RunPeriodicProbeAsync(_cts.Token);
+
+        if (!ApiClient.IsStaticOnlyMode)
+        {
+            _cts = new CancellationTokenSource();
+            _timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            _ = RunPeriodicProbeAsync(_cts.Token);
+        }
     }
 
     private async Task RunPeriodicProbeAsync(CancellationToken cancellationToken)
@@ -95,6 +111,21 @@
         _lastCheckedLocal = DateTime.Now.ToString("HH:mm:ss");
         _isPolling = false;
     }
+
+    private static string GetBannerCssClass(HealthProbeResult result) =>
+        result.IsStaticMode ? "static-mode" : (result.IsOnline ? "healthy" : "degraded");
+
+    private static string GetStatusHeadline(HealthProbeResult result) =>
+        result.IsStaticMode
+            ? (result.Payload?.Status ?? "Static Mode")
+            : (result.IsOnline ? (result.Payload?.Status ?? "Healthy") : "Unreachable");
+
+    private static string GetStatusSubtitle(HealthProbeResult result) =>
+        result.IsStaticMode
+            ? "Running without backend — tiles, presets, and simulations persist in browser localStorage"
+            : (result.IsOnline
+                ? $"Connected to {result.Payload?.Service}"
+                : $"Backend offline ({result.ErrorMessage})");
 
     public void Dispose()
     {
