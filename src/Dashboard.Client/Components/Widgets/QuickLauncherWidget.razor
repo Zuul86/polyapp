@@ -15,42 +15,46 @@
                    placeholder="Filter tiles..."
                    @bind="_searchText"
                    @bind:event="oninput" />
-            <button type="button" class="btn btn-sm btn-outline-info" @onclick="ToggleAddForm">
-                @(_showAddForm ? "Cancel" : "+ Add Tile")
-            </button>
+            <AuthorizeView Policy="@GoogleAuthOptions.AllowedUserPolicy">
+                <button type="button" class="btn btn-sm btn-outline-info" @onclick="ToggleAddForm">
+                    @(_showAddForm ? "Cancel" : "+ Add Tile")
+                </button>
+            </AuthorizeView>
         </div>
     </div>
 
-    @if (_showAddForm)
-    {
-        <div class="add-tile-form">
-            <div class="add-tile-row">
-                <input type="text" class="launcher-search" placeholder="Title (e.g. OctoPrint)" @bind="_newTitle" />
-                <input type="text" class="launcher-search" placeholder="Category (e.g. 3D Printing)" @bind="_newCategory" />
-                <input type="text" class="launcher-search" placeholder="URL (https://...)" @bind="_newUrl" />
-            </div>
-            <div class="add-tile-row mt-2">
-                <input type="text" class="launcher-search flex-grow-1" placeholder="Short description" @bind="_newDescription" />
-                @if (IncludePrivate)
+    <AuthorizeView Policy="@GoogleAuthOptions.AllowedUserPolicy">
+        @if (_showAddForm)
+        {
+            <div class="add-tile-form">
+                <div class="add-tile-row">
+                    <input type="text" class="launcher-search" placeholder="Title (e.g. OctoPrint)" @bind="_newTitle" />
+                    <input type="text" class="launcher-search" placeholder="Category (e.g. 3D Printing)" @bind="_newCategory" />
+                    <input type="text" class="launcher-search" placeholder="URL (https://...)" @bind="_newUrl" />
+                </div>
+                <div class="add-tile-row mt-2">
+                    <input type="text" class="launcher-search flex-grow-1" placeholder="Short description" @bind="_newDescription" />
+                    @if (IncludePrivate)
+                    {
+                        <label class="private-checkbox-label">
+                            <input type="checkbox" @bind="_newIsPrivate" />
+                            Private Tile
+                        </label>
+                    }
+                    <button type="button"
+                            class="btn btn-sm btn-primary"
+                            disabled="@(string.IsNullOrWhiteSpace(_newTitle) || string.IsNullOrWhiteSpace(_newUrl) || _isSaving)"
+                            @onclick="SaveNewTileAsync">
+                        @(_isSaving ? "Saving..." : "Save to UserItems")
+                    </button>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_errorMessage))
                 {
-                    <label class="private-checkbox-label">
-                        <input type="checkbox" @bind="_newIsPrivate" />
-                        Private Tile
-                    </label>
+                    <div class="text-danger small mt-2">@_errorMessage</div>
                 }
-                <button type="button"
-                        class="btn btn-sm btn-primary"
-                        disabled="@(string.IsNullOrWhiteSpace(_newTitle) || string.IsNullOrWhiteSpace(_newUrl) || _isSaving)"
-                        @onclick="SaveNewTileAsync">
-                    @(_isSaving ? "Saving..." : "Save to UserItems")
-                </button>
             </div>
-            @if (!string.IsNullOrWhiteSpace(_errorMessage))
-            {
-                <div class="text-danger small mt-2">@_errorMessage</div>
-            }
-        </div>
-    }
+        }
+    </AuthorizeView>
 
     @if (_widgets.Count == 0)
     {
@@ -73,12 +77,14 @@
                             {
                                 <span class="tile-internal-badge">Mini-App</span>
                             }
-                            <button type="button"
-                                    class="tile-delete-btn"
-                                    title="Remove tile from UserItems"
-                                    @onclick="() => DeleteTileAsync(tile.Id)">
-                                ×
-                            </button>
+                            <AuthorizeView Policy="@GoogleAuthOptions.AllowedUserPolicy">
+                                <button type="button"
+                                        class="tile-delete-btn"
+                                        title="Remove tile from UserItems"
+                                        @onclick="() => DeleteTileAsync(tile.Id)">
+                                    ×
+                                </button>
+                            </AuthorizeView>
                         </div>
                     </div>
                     <a class="tile-body-link"
@@ -101,6 +107,9 @@
 @code {
     [Parameter]
     public bool IncludePrivate { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     private IReadOnlyList<WidgetConfigDto> _widgets = [];
     private string _searchText = string.Empty;
@@ -138,8 +147,26 @@
         _errorMessage = null;
     }
 
+    private async Task<bool> IsWriteAuthorizedAsync()
+    {
+        if (AuthenticationStateTask is null)
+        {
+            return false;
+        }
+
+        var authState = await AuthenticationStateTask;
+        return authState.User.Identity?.IsAuthenticated == true &&
+               authState.User.IsInRole(GoogleAuthOptions.AllowedUserRole);
+    }
+
     private async Task SaveNewTileAsync()
     {
+        if (!await IsWriteAuthorizedAsync())
+        {
+            _errorMessage = "Authentication required to modify tiles.";
+            return;
+        }
+
         _isSaving = true;
         _errorMessage = null;
         try
@@ -175,6 +202,12 @@
 
     private async Task DeleteTileAsync(string id)
     {
+        if (!await IsWriteAuthorizedAsync())
+        {
+            _errorMessage = "Authentication required to modify tiles.";
+            return;
+        }
+
         try
         {
             if (await ApiClient.DeleteWidgetAsync(id))

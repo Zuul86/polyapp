@@ -7,11 +7,33 @@ public sealed record DashboardClientOptions
     public static DashboardClientOptions Resolve(
         string? apiBaseUrl,
         string? hostBaseAddress,
-        bool useStaticFallbackMode)
+        bool useStaticFallbackMode) =>
+        Resolve(apiBaseUrl, hostBaseAddress, useStaticFallbackMode, edgeApiProxyEnabled: false);
+
+    public static DashboardClientOptions Resolve(
+        string? apiBaseUrl,
+        string? hostBaseAddress,
+        bool useStaticFallbackMode,
+        bool edgeApiProxyEnabled)
     {
-        if (useStaticFallbackMode || string.IsNullOrWhiteSpace(apiBaseUrl))
+        if (useStaticFallbackMode)
         {
             return new DashboardClientOptions { StaticOnlyMode = true };
+        }
+
+        if (edgeApiProxyEnabled)
+        {
+            return new DashboardClientOptions { StaticOnlyMode = false };
+        }
+
+        if (string.IsNullOrWhiteSpace(apiBaseUrl))
+        {
+            return new DashboardClientOptions { StaticOnlyMode = true };
+        }
+
+        if (apiBaseUrl.TrimStart().StartsWith('/'))
+        {
+            return new DashboardClientOptions { StaticOnlyMode = false };
         }
 
         if (Uri.TryCreate(apiBaseUrl, UriKind.Absolute, out var apiUri) &&

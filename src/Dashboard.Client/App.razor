@@ -1,26 +1,80 @@
-﻿<CascadingAuthenticationState>
+@inject GoogleAuthOptions AuthOptions
+@inject NavigationManager Navigation
+@inject IServiceProvider Services
+
+<CascadingAuthenticationState>
     <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                <Authorizing>
+                    <div class="auth-gate-card">
+                        <div class="auth-gate-badge">Google Auth</div>
+                        <h2>Checking Google session...</h2>
+                        <p class="text-muted">Verifying your signed-in account and allowlist access.</p>
+                    </div>
+                </Authorizing>
                 <NotAuthorized>
                     <div class="auth-gate-card">
                         @if (context.User.Identity?.IsAuthenticated != true)
                         {
-                            <div class="auth-gate-badge">Authentication Required</div>
-                            <h2>Sign in to access Private Dashboard</h2>
-                            <p class="text-muted">
-                                This view is protected via Auth0 OIDC and requires an authorized account or role claim.
-                            </p>
-                            <a class="btn btn-primary" href="authentication/login">Sign in with Auth0</a>
+                            <div class="auth-gate-badge">Google Sign-In Required</div>
+                            <h2>Sign in to access MiniAppHub</h2>
+                            @if (!AuthOptions.IsDevFallbackActive)
+                            {
+                                <p class="text-muted">
+                                    This site is restricted to an allowlist of verified Google accounts.
+                                </p>
+                                <button type="button" class="btn btn-primary" @onclick="SignInWithGoogle">
+                                    Sign in with Google
+                                </button>
+                            }
+                            else
+                            {
+                                <p class="text-muted">
+                                    Local loopback dev auth fallback is active. Choose an identity to continue:
+                                </p>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button"
+                                            class="btn btn-primary"
+                                            @onclick="() => SetDevMode(DevAuthStateProvider.DevIdentityMode.AuthorizedOwner)">
+                                        Sign in as Allowed User
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="() => SetDevMode(DevAuthStateProvider.DevIdentityMode.UnauthorizedGuest)">
+                                        Test Not Allowed Guest
+                                    </button>
+                                </div>
+                            }
                         }
                         else
                         {
-                            <div class="auth-gate-badge auth-gate-denied">Access Restricted (RBAC / Email Policy)</div>
-                            <h2>Insufficient Permissions</h2>
+                            <div class="auth-gate-badge auth-gate-denied">Access Restricted</div>
+                            <h2>Account Not on Allowed List</h2>
                             <p class="text-muted">
-                                Signed in as <strong>@(context.User.Identity?.Name ?? "User")</strong>, which is not on the allowed private access list.
+                                Signed in as <strong>@(context.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? context.User.Identity?.Name ?? "User")</strong>, which is not authorized to access MiniAppHub.
                             </p>
-                            <a class="btn btn-outline-secondary" href="">Return to Public View</a>
+                            @if (!AuthOptions.IsDevFallbackActive)
+                            {
+                                <form method="post" action="@AuthOptions.LogoutPath">
+                                    <button type="submit" class="btn btn-outline-secondary">Sign out</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button"
+                                            class="btn btn-primary"
+                                            @onclick="() => SetDevMode(DevAuthStateProvider.DevIdentityMode.AuthorizedOwner)">
+                                        Switch to Allowed User
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="() => SetDevMode(DevAuthStateProvider.DevIdentityMode.Unauthenticated)">
+                                        Sign Out
+                                    </button>
+                                </div>
+                            }
                         }
                     </div>
                 </NotAuthorized>
@@ -29,3 +83,17 @@
         </Found>
     </Router>
 </CascadingAuthenticationState>
+
+@code {
+    private void SignInWithGoogle()
+    {
+        var relative = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        Navigation.NavigateTo(AuthOptions.BuildLoginUrl(relative), forceLoad: true);
+    }
+
+    private void SetDevMode(DevAuthStateProvider.DevIdentityMode mode)
+    {
+        var devAuth = Services.GetService(typeof(DevAuthStateProvider)) as DevAuthStateProvider;
+        devAuth?.SetIdentityMode(mode);
+    }
+}

@@ -48,8 +48,20 @@ public sealed class QuickLauncherWidgetTests : BunitContext
         }
     ];
 
-    private StubHttpMessageHandler RegisterApiClient(List<WidgetConfigDto> store)
+    private StubHttpMessageHandler RegisterApiClient(List<WidgetConfigDto> store, bool authorizeWrites = true)
     {
+        var auth = this.AddAuthorization();
+        if (authorizeWrites)
+        {
+            auth.SetAuthorized("dev@localhost");
+            auth.SetRoles(Dashboard.Client.Auth.GoogleAuthOptions.AllowedUserRole);
+            auth.SetPolicies(Dashboard.Client.Auth.GoogleAuthOptions.AllowedUserPolicy);
+        }
+        else
+        {
+            auth.SetNotAuthorized();
+        }
+
         var handler = new StubHttpMessageHandler((req, _) =>
         {
             if (req.Method == HttpMethod.Get)
@@ -201,6 +213,21 @@ public sealed class QuickLauncherWidgetTests : BunitContext
                 Assert.Equal("_blank", link.GetAttribute("target"));
                 Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
             });
+        });
+    }
+
+    [Fact]
+    public void HidesAddAndDeleteControls_WhenUserIsNotAuthorized()
+    {
+        RegisterApiClient([.. SampleWidgets], authorizeWrites: false);
+
+        var cut = Render<QuickLauncherWidget>(p => p.Add(w => w.IncludePrivate, false));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(2, cut.FindAll(".launcher-tile").Count);
+            Assert.Empty(cut.FindAll("button.btn-outline-info"));
+            Assert.Empty(cut.FindAll(".tile-delete-btn"));
         });
     }
 }

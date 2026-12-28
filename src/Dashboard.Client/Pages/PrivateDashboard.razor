@@ -1,14 +1,14 @@
 @page "/private"
-@attribute [Authorize(Policy = "PrivateAccess")]
+@attribute [Authorize(Policy = GoogleAuthOptions.AllowedUserPolicy)]
 
 <PageTitle>Private Dashboard • MiniAppHub</PageTitle>
 
 <div class="page-header">
     <div>
-        <div class="view-pill private">Private View • Auth0 Protected</div>
+        <div class="view-pill private">Private View • Google Allowlist</div>
         <h1>Homelab & Self-Hosted Control Center</h1>
         <p class="page-lead">
-            Authenticated view restricted via Auth0 RBAC and allowed email claim validation.
+            Authenticated view restricted to allowlisted Google accounts.
         </p>
     </div>
     <div class="page-header-actions">

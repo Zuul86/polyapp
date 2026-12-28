@@ -89,8 +89,21 @@ public sealed class TokenGeneratorTests : BunitContext
     }
 
     private (StubHttpMessageHandler Handler, FakeTokenGeneratorJsInterop Js) RegisterServices(
-        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> httpHandler)
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> httpHandler,
+        bool authorizeWrites = true)
     {
+        var auth = this.AddAuthorization();
+        if (authorizeWrites)
+        {
+            auth.SetAuthorized("dev@localhost");
+            auth.SetRoles(Dashboard.Client.Auth.GoogleAuthOptions.AllowedUserRole);
+            auth.SetPolicies(Dashboard.Client.Auth.GoogleAuthOptions.AllowedUserPolicy);
+        }
+        else
+        {
+            auth.SetNotAuthorized();
+        }
+
         var stub = new StubHttpMessageHandler(httpHandler);
         var js = new FakeTokenGeneratorJsInterop();
         Services.AddSingleton(new DashboardApiClient(new HttpClient(stub)
@@ -354,5 +367,24 @@ public sealed class TokenGeneratorTests : BunitContext
         cut.Find("#builtin-icon-select").Change("shield");
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".upload-caption")));
+    }
+
+    [Fact]
+    public void HidesSaveAndDeleteButtons_WhenUserIsNotAuthorized()
+    {
+        RegisterServices((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.JsonResponse(new[]
+            {
+                DashboardApiClient.CreateDefaultTokenPreset()
+            })), authorizeWrites: false);
+
+        var cut = Render<TokenGenerator>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Default Commemorative Coin", cut.Markup);
+            Assert.DoesNotContain("Save Preset", cut.Markup);
+            Assert.Empty(cut.FindAll(".preset-bar-actions button.btn-outline-danger"));
+        });
     }
 }

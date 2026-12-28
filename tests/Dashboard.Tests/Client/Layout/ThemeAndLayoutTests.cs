@@ -77,10 +77,13 @@ public sealed class ThemeAndLayoutTests : BunitContext
     private FakeThemeService RegisterLayoutServices()
     {
         var themeService = new FakeThemeService();
-        var authOptions = new Auth0Options { UseDevAuthFallback = true };
+        var authOptions = new GoogleAuthOptions { IsDevFallbackActive = true };
         var devAuth = new DevAuthStateProvider();
 
-        this.AddAuthorization();
+        var auth = this.AddAuthorization();
+        auth.SetAuthorized("dev@localhost");
+        auth.SetRoles(GoogleAuthOptions.AllowedUserRole);
+        auth.SetPolicies(GoogleAuthOptions.AllowedUserPolicy);
         Services.AddSingleton<IThemeService>(themeService);
         Services.AddSingleton(authOptions);
         Services.AddSingleton(devAuth);
@@ -238,6 +241,11 @@ public sealed class ThemeAndLayoutTests : BunitContext
     [Fact]
     public void HomeAndPrivateDashboard_MiniAppLinks_OpenInNewTab()
     {
+        var auth = this.AddAuthorization();
+        auth.SetAuthorized("dev@localhost");
+        auth.SetRoles(GoogleAuthOptions.AllowedUserRole);
+        auth.SetPolicies(GoogleAuthOptions.AllowedUserPolicy);
+
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(StubHttpMessageHandler.JsonResponse(Array.Empty<object>())));
         Services.AddSingleton(new DashboardApiClient(new HttpClient(handler)

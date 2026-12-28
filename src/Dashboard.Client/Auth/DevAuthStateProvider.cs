@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Components.Authorization;
 namespace Dashboard.Client.Auth;
 
 /// <summary>
-/// Local development <see cref="AuthenticationStateProvider"/> used when <see cref="Auth0Options.UseDevAuthFallback"/> is enabled,
-/// allowing interactive verification of Unauthenticated, Authorized Admin, and Unauthorized Guest states without external OIDC setup.
+/// Loopback-only local development <see cref="AuthenticationStateProvider"/> used when <see cref="GoogleAuthOptions.IsDevFallbackActive"/> is true.
+/// Defaults to <see cref="DevIdentityMode.AuthorizedOwner"/> so local runs and new-tab <c>/tools/token-generator</c> launches work immediately.
 /// </summary>
 public sealed class DevAuthStateProvider : AuthenticationStateProvider
 {
@@ -16,7 +16,7 @@ public sealed class DevAuthStateProvider : AuthenticationStateProvider
         UnauthorizedGuest
     }
 
-    private DevIdentityMode _currentMode = DevIdentityMode.Unauthenticated;
+    private DevIdentityMode _currentMode = DevIdentityMode.AuthorizedOwner;
 
     public DevIdentityMode CurrentMode => _currentMode;
 
@@ -30,9 +30,9 @@ public sealed class DevAuthStateProvider : AuthenticationStateProvider
                     new Claim(ClaimTypes.Name, "Local Owner"),
                     new Claim(ClaimTypes.Email, "dev@localhost"),
                     new Claim("email", "dev@localhost"),
-                    new Claim(ClaimTypes.Role, "admin"),
-                    new Claim("roles", "admin")
-                ], authenticationType: "Auth0-DevFallback")),
+                    new Claim("email_verified", "true"),
+                    new Claim(ClaimTypes.Role, GoogleAuthOptions.AllowedUserRole)
+                ], authenticationType: "Google-DevFallback")),
 
             DevIdentityMode.UnauthorizedGuest => new ClaimsPrincipal(
                 new ClaimsIdentity(
@@ -41,7 +41,7 @@ public sealed class DevAuthStateProvider : AuthenticationStateProvider
                     new Claim(ClaimTypes.Email, "guest@example.com"),
                     new Claim("email", "guest@example.com"),
                     new Claim(ClaimTypes.Role, "viewer")
-                ], authenticationType: "Auth0-DevFallback")),
+                ], authenticationType: "Google-DevFallback")),
 
             _ => new ClaimsPrincipal(new ClaimsIdentity())
         };
