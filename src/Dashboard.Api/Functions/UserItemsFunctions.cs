@@ -20,6 +20,12 @@ public sealed class UserItemsFunctions(
         string partitionKey,
         CancellationToken cancellationToken)
     {
+        var auth = await authGuard.AuthorizeAsync(req, cancellationToken);
+        if (!auth.IsAuthorized)
+        {
+            return new ObjectResult(new { error = auth.DenialReason }) { StatusCode = auth.StatusCode };
+        }
+
         if (!PartitionKeys.All.Contains(partitionKey))
         {
             return new BadRequestObjectResult(new { error = $"Invalid partitionKey '{partitionKey}'. Expected one of: {string.Join(", ", PartitionKeys.All)}" });
@@ -47,6 +53,12 @@ public sealed class UserItemsFunctions(
         string id,
         CancellationToken cancellationToken)
     {
+        var auth = await authGuard.AuthorizeAsync(req, cancellationToken);
+        if (!auth.IsAuthorized)
+        {
+            return new ObjectResult(new { error = auth.DenialReason }) { StatusCode = auth.StatusCode };
+        }
+
         if (!PartitionKeys.All.Contains(partitionKey))
         {
             return new BadRequestObjectResult(new { error = $"Invalid partitionKey '{partitionKey}'." });
@@ -74,14 +86,15 @@ public sealed class UserItemsFunctions(
         string partitionKey,
         CancellationToken cancellationToken)
     {
+        var auth = await authGuard.AuthorizeAsync(req, cancellationToken);
+        if (!auth.IsAuthorized)
+        {
+            return new ObjectResult(new { error = auth.DenialReason }) { StatusCode = auth.StatusCode };
+        }
+
         if (!PartitionKeys.All.Contains(partitionKey))
         {
             return new BadRequestObjectResult(new { error = $"Invalid partitionKey '{partitionKey}'." });
-        }
-
-        if (!authGuard.IsWriteAuthorized(req, out var denialReason))
-        {
-            return new ObjectResult(new { error = denialReason }) { StatusCode = StatusCodes.Status401Unauthorized };
         }
 
         JsonDocument doc;
@@ -121,14 +134,15 @@ public sealed class UserItemsFunctions(
         string id,
         CancellationToken cancellationToken)
     {
+        var auth = await authGuard.AuthorizeAsync(req, cancellationToken);
+        if (!auth.IsAuthorized)
+        {
+            return new ObjectResult(new { error = auth.DenialReason }) { StatusCode = auth.StatusCode };
+        }
+
         if (!PartitionKeys.All.Contains(partitionKey))
         {
             return new BadRequestObjectResult(new { error = $"Invalid partitionKey '{partitionKey}'." });
-        }
-
-        if (!authGuard.IsWriteAuthorized(req, out var denialReason))
-        {
-            return new ObjectResult(new { error = denialReason }) { StatusCode = StatusCodes.Status401Unauthorized };
         }
 
         try

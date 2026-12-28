@@ -7,7 +7,10 @@
     "TableStorageTableName": "UserItems",
     "DashboardApiKey": "",
     "BambuWebhookSecret": "",
-    "Auth0__Authority": "",
+    "GoogleAuth__ClientId": "",
+    "GoogleAuth__AllowedEmails": "",
+    "GoogleAuth__EdgeProxySecret": "",
+    "GoogleAuth__RequireAuth": "false",
     "APPLICATIONINSIGHTS_CONNECTION_STRING": ""
   },
   "Host": {
