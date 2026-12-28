@@ -36,3 +36,11 @@ jobs:
 
       - name: Verify Blazor WASM publish (Netlify target)
         run: dotnet publish src/Dashboard.Client/Dashboard.Client.csproj --configuration Release --no-build --output release
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Netlify Edge auth tests
+        run: node --test tests/edge/google-auth-core.test.ts

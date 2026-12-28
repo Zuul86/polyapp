@@ -12,21 +12,22 @@
 │  │               src/Dashboard.Client (Blazor WASM net10.0)           │  │
 │  │                                                                    │  │
 │  │  • Shell Layout (Sidebar Nav + TopBar Auth State)                  │  │
-│  │  • Public View ("/") & Protected Private View ("/private")         │  │
+│  │  • Protected Views ("/", "/private", "/tools/token-generator")     │  │
 │  │  • Widgets: QuickLauncher, HealthMonitor, BambuPrintMonitor        │  │
+│  │  • Auth: EdgeSessionAuthStateProvider (/auth/me) / Loopback Dev    │  │
 │  │  • Mini-Apps ("/tools/token-generator")                            │  │
 │  │      └── IJSObjectReference ──► Three.js + STLExporter + CSG       │  │
 │  └───────────────────────────────┬────────────────────────────────────┘  │
 └──────────────────────────────────┼───────────────────────────────────────┘
-                                   │ HTTPS REST (JSON / System.Text.Json)
+                                   │ HTTPS via Netlify Edge OAuth Gate (/api/*)
                                    ▼
 ┌──────────────────────────────────────────────────────────────────────────┐
 │                 src/Dashboard.Api (Azure Functions v4 net10.0)           │
 │                                                                          │
-│  • HealthFunction        (GET /api/health)                               │
-│  • UserItemsFunctions    (GET/POST/DELETE /api/items/{partitionKey}/...) │
-│  • PrintMonitorFunctions (GET/POST /api/print-status)                    │
-│  • ApiAuthGuard          (Bearer JWT / X-Dev-Auth / X-Print-Api-Key)     │
+│  • HealthFunction        (GET /api/health — anonymous / always open)     │
+│  • UserItemsFunctions    (GET/POST/PUT/DELETE /api/items/* — protected)  │
+│  • PrintMonitorFunctions (GET/POST /api/print-status — protected)        │
+│  • ApiAuthGuard          (RS256 Google JWT / HS256 X-Edge-Auth / Key)    │
 └──────────────────────────────────┬───────────────────────────────────────┘
                                    │ IUserItemsRepository
                    ┌───────────────┴───────────────┐
@@ -45,31 +46,46 @@
 | Project | Path | Target | Responsibility |
 | :--- | :--- | :--- | :--- |
 | **Dashboard.Shared** | [src/Dashboard.Shared/Dashboard.Shared.csproj](../src/Dashboard.Shared/Dashboard.Shared.csproj) | `net10.0` | Shared DTO contracts (`UserItemDocument`, `WidgetConfigDto`, `PrintStatusDto`, `TokenPresetDto`, `HealthStatusDto`) and `PartitionKeys` constants. Zero UI or cloud-host dependencies. |
-| **Dashboard.Api** | [src/Dashboard.Api/Dashboard.Api.csproj](../src/Dashboard.Api/Dashboard.Api.csproj) | `net10.0` | Azure Functions v4 Isolated Worker API. Implements HTTP endpoints, authentication guard (`ApiAuthGuard`), and Azure Table Storage / In-Memory repository implementations. |
-| **Dashboard.Client** | [src/Dashboard.Client/Dashboard.Client.csproj](../src/Dashboard.Client/Dashboard.Client.csproj) | `net10.0` | Standalone Blazor WebAssembly SPA deployed to Netlify. Hosts dashboard views, widgets, Auth0 OIDC integration, and client-side WebGL/Three.js mini-apps. |
+| **Dashboard.Api** | [src/Dashboard.Api/Dashboard.Api.csproj](../src/Dashboard.Api/Dashboard.Api.csproj) | `net10.0` | Azure Functions v4 Isolated Worker API. Implements HTTP endpoints, cryptographic authentication guard (`ApiAuthGuard`), and Azure Table Storage / In-Memory repository implementations. |
+| **Dashboard.Client** | [src/Dashboard.Client/Dashboard.Client.csproj](../src/Dashboard.Client/Dashboard.Client.csproj) | `net10.0` | Standalone Blazor WebAssembly SPA deployed to Netlify behind the Google OAuth Edge Function. Hosts dashboard views, widgets, and client-side WebGL/Three.js mini-apps. |
+| **Netlify Edge Auth** | [netlify/edge-functions/google-auth.ts](../netlify/edge-functions/google-auth.ts) | Deno Web APIs | Pre-load Google OAuth 2.0 + PKCE + email allowlist gate, HMAC-SHA256 `__Host-` session cookies, `/auth/me`, CSRF-safe `/auth/logout`, open `/api/health`, and optional HS256 `/api/*` proxy. |
 
 ---
 
 ## 3. Authentication & Authorization Model
 
+See [google-auth-setup.md](./google-auth-setup.md) for setup instructions.
+
+### Pre-Load Netlify Edge Gate (`netlify/edge-functions/google-auth.ts`)
+- Runs on `path: "/*"` with `onError: "fail"` and zero external dependencies.
+- Blocks unauthenticated access to all HTML, JS, CSS, `appsettings.json`, and `.wasm` assets before Blazor loads (`302` redirect to `/auth/login` for HTML navigations; `401` JSON for non-HTML/fetch requests).
+- Non-allowlisted Google accounts receive `403 Forbidden` at the edge. `ALLOWED_EMAILS` is re-checked on every request so removing an email and redeploying immediately revokes active sessions.
+- Leaves **only** `GET /api/health` publicly open (returning synthetic Static Mode JSON when `DASHBOARD_API_ORIGIN` is unset so `index.html` is never leaked via SPA fallback).
+- Uses `POST /auth/logout` with CSRF checks and `Clear-Site-Data: "cookies", "cache"` (omitting `"storage"` so Static Mode `localStorage` data/themes persist). `GET /auth/logout` renders a non-mutating confirmation form.
+
 ### Frontend Authentication (`Dashboard.Client`)
-Configured in [Program.cs](../src/Dashboard.Client/Program.cs) and [wwwroot/appsettings.json](../src/Dashboard.Client/wwwroot/appsettings.json):
+Configured in [Program.cs](../src/Dashboard.Client/Program.cs), [GoogleAuthOptions.cs](../src/Dashboard.Client/Auth/GoogleAuthOptions.cs), and [wwwroot/appsettings.json](../src/Dashboard.Client/wwwroot/appsettings.json):
 
-1. **Production Mode (Auth0 OIDC)**:
-   - Uses `Microsoft.AspNetCore.Components.WebAssembly.Authentication` (`AddOidcAuthentication`) when `UseDevAuthFallback` is `false` and `Auth0:Authority` + `Auth0:ClientId` are configured.
-   - Requests `openid profile email` scopes and validates the `"PrivateAccess"` authorization policy (requiring an authenticated user matching `AllowedPrivateEmail` or role `"admin"` / `"owner"`).
+1. **Production Mode (`EdgeSessionAuthStateProvider`)**:
+   - Always active on non-loopback hosts (`DevAuthStateProvider` is unconditionally disabled outside `localhost`/`127.0.0.1`/`::1`).
+   - Fetches `GET /auth/me` once at startup to hydrate the `"AllowedUser"` authorization policy (`allowed-user` role) and reads `apiProxyEnabled` to automatically switch between Static Mode and the Edge `/api/*` proxy.
+   - Sign In uses `Navigation.NavigateTo(..., forceLoad: true)` and Sign Out uses a native `<form method="post" action="/auth/logout">` so requests bypass Blazor SPA routing and hit the Edge Function.
 2. **Local Development Fallback (`DevAuthStateProvider`)**:
-   - Enabled when `"UseDevAuthFallback": true` in `wwwroot/appsettings.json` (or when Auth0 credentials are placeholders).
-   - Registered as [DevAuthStateProvider.cs](../src/Dashboard.Client/Auth/DevAuthStateProvider.cs), allowing instant interactive toggling in [TopBar.razor](../src/Dashboard.Client/Layout/TopBar.razor) between **Public Guest** and **Authenticated Owner (`dev-owner@local.test`)** without external OIDC redirects.
+   - Enabled only on loopback hosts when `GoogleAuth:UseDevAuthFallback` is `true` (defaulting to `AuthorizedOwner` so local `dotnet run` and new-tab `/tools/token-generator` launches work immediately).
+   - Interactive switcher controls live in both [TopBar.razor](../src/Dashboard.Client/Layout/TopBar.razor) and [App.razor](../src/Dashboard.Client/App.razor)'s `<NotAuthorized>` card.
+3. **Whole-Site & Write Gating**:
+   - All pages (`Home`, `PrivateDashboard`, `TokenGenerator`, `NotFound`) require `[Authorize(Policy = GoogleAuthOptions.AllowedUserPolicy)]`.
+   - Write controls in `QuickLauncherWidget`, `BambuPrintMonitorWidget`, and `TokenGenerator` are additionally wrapped in `<AuthorizeView Policy="AllowedUser">` with handler-level role checks.
 
-### Backend Mutation Guard (`Dashboard.Api`)
+### Backend Authentication Guard (`Dashboard.Api`)
 Implemented in [ApiAuthGuard.cs](../src/Dashboard.Api/Auth/ApiAuthGuard.cs):
-- **Read Endpoints (`GET`)**: Open to allow the public dashboard to display health status, public launcher tiles, print progress, and shared presets.
-- **Write Endpoints (`POST`, `DELETE`)**: Protected by `ApiAuthGuard.IsAuthorizedForMutation(req, configuration)`:
-  - Accepts a valid `Authorization: Bearer <jwt>` header.
-  - In local development (`AllowDevAuthBypass` defaults to `true`), also accepts `X-Dev-Auth: true`.
+- **`GET /api/health`**: Open / anonymous.
+- **All other endpoints (`GET`/`POST`/`PUT`/`DELETE /api/items/*`, `GET /api/print-status`)**: Protected by `ApiAuthGuard.AuthorizeAsync(req, cancellationToken)`:
+  - Zero-config local bypass ONLY when all `GoogleAuth__*` vars are blank and `GoogleAuth__RequireAuth` is not `"true"`.
+  - Accepts constant-time `X-Api-Key` (`DashboardApiKey`), short-lived HS256 `X-Edge-Auth` JWT (`GoogleAuth__EdgeProxySecret`, `iss="miniapp-netlify-edge"`, `aud="dashboard-api"`, max 120s lifetime), or RS256 Google ID token (`Authorization: Bearer`, `GoogleAuth__ClientId`, validated against Google OIDC JWKS).
+  - Enforces `email_verified === true` and membership in `GoogleAuth__AllowedEmails` (returns `401` for invalid/missing credentials, `403` for unverified/non-allowlisted emails or empty allowlist).
 - **Telemetry Ingestion (`POST /api/print-status`)**:
-  - Accepts either standard mutation auth (`Bearer` / `X-Dev-Auth`) or a dedicated `X-Print-Api-Key` header matching `PrintMonitorApiKey` for headless Home Assistant / BamBuddy MQTT bridges.
+  - Accepts constant-time `X-Webhook-Secret` matching `BambuWebhookSecret` (for headless Home Assistant / BamBuddy MQTT bridges) OR `ApiAuthGuard.AuthorizeAsync`.
 
 ---
 
