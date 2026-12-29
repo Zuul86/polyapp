@@ -94,9 +94,21 @@ public sealed class SiteAuthGatingTests : BunitContext
 
         cut.FindAll(".dev-mode-btn")[0].Click();
         Assert.Equal(DevAuthStateProvider.DevIdentityMode.Unauthenticated, devAuth.CurrentMode);
+        Assert.Contains("Signed Out", cut.Find(".dev-mode-btn.active").TextContent);
 
-        cut.FindAll(".dev-mode-btn")[2].Click();
-        Assert.Equal(DevAuthStateProvider.DevIdentityMode.UnauthorizedGuest, devAuth.CurrentMode);
+        cut.InvokeAsync(() => devAuth.SetIdentityMode(DevAuthStateProvider.DevIdentityMode.UnauthorizedGuest));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(DevAuthStateProvider.DevIdentityMode.UnauthorizedGuest, devAuth.CurrentMode);
+            Assert.Contains("Not Allowed", cut.Find(".dev-mode-btn.active").TextContent);
+        });
+
+        cut.InvokeAsync(() => devAuth.SetIdentityMode(DevAuthStateProvider.DevIdentityMode.AuthorizedOwner));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(DevAuthStateProvider.DevIdentityMode.AuthorizedOwner, devAuth.CurrentMode);
+            Assert.Contains("Allowed User", cut.Find(".dev-mode-btn.active").TextContent);
+        });
     }
 
     [Fact]

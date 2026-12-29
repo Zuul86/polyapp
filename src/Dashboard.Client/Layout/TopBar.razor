@@ -119,6 +119,10 @@
     protected override void OnInitialized()
     {
         _devAuth = Services.GetService(typeof(DevAuthStateProvider)) as DevAuthStateProvider;
+        if (_devAuth is not null)
+        {
+            _devAuth.AuthenticationStateChanged += OnDevAuthStateChanged;
+        }
         ThemeService.ThemeChanged += OnThemeServiceChanged;
     }
 
@@ -136,6 +140,11 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
+    private void OnDevAuthStateChanged(Task<AuthenticationState> stateTask)
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void SetDevMode(DevAuthStateProvider.DevIdentityMode mode)
     {
         _devAuth?.SetIdentityMode(mode);
@@ -149,6 +158,10 @@
 
     public void Dispose()
     {
+        if (_devAuth is not null)
+        {
+            _devAuth.AuthenticationStateChanged -= OnDevAuthStateChanged;
+        }
         ThemeService.ThemeChanged -= OnThemeServiceChanged;
     }
 }
