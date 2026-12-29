@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 __azurite_db*__
 __blobstorage__/
 __queuestorage__/
+
+# Netlify CLI local state & build output
+.netlify/

@@ -45,6 +45,13 @@ Set these variables in the Netlify UI (**Project configuration → Environment v
 
 Trigger a new Netlify deploy after saving environment variables so the Edge Function picks them up.
 
+### Deployment via GitHub Actions
+Merges to `main` deploy automatically through [.github/workflows/deploy-netlify.yml](../.github/workflows/deploy-netlify.yml) (also runnable manually via `workflow_dispatch`). Add these under GitHub **Settings → Secrets and variables → Actions**:
+- `NETLIFY_AUTH_TOKEN` *(Secret)* — Netlify Personal Access Token.
+- `NETLIFY_SITE_ID` *(Secret or Variable)* — Netlify Project/Site ID.
+
+If your Netlify site also has native Git Continuous Deployment connected, stop/unlink Netlify's built-in Git builds (**Project configuration → Build & deploy → Continuous deployment → Stop builds**) so it does not trigger duplicate builds or overwrite GitHub Actions deploys.
+
 ---
 
 ## 3. Optional: Connect a Live Azure Functions Backend (`Dashboard.Api`)
