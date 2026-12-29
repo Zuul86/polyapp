@@ -21,6 +21,12 @@ public sealed class PrintMonitorFunctions(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "print-status")] HttpRequest req,
         CancellationToken cancellationToken)
     {
+        var auth = await authGuard.AuthorizeAsync(req, cancellationToken);
+        if (!auth.IsAuthorized)
+        {
+            return new ObjectResult(new { error = auth.DenialReason }) { StatusCode = auth.StatusCode };
+        }
+
         var rawItems = await repository.ListByPartitionAsync(PartitionKeys.PrintHistory, cancellationToken);
 
         var parsedItems = new List<PrintStatusDto>();
@@ -56,9 +62,10 @@ public sealed class PrintMonitorFunctions(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "print-status")] HttpRequest req,
         CancellationToken cancellationToken)
     {
-        if (!IsWebhookOrWriteAuthorized(req, out var denialReason))
+        var auth = await AuthorizeWebhookOrUserAsync(req, cancellationToken);
+        if (!auth.IsAuthorized)
         {
-            return new ObjectResult(new { error = denialReason }) { StatusCode = StatusCodes.Status401Unauthorized };
+            return new ObjectResult(new { error = auth.DenialReason }) { StatusCode = auth.StatusCode };
         }
 
         PrintStatusDto? incoming;
@@ -129,17 +136,16 @@ public sealed class PrintMonitorFunctions(
         return new OkObjectResult(liveSnapshot);
     }
 
-    private bool IsWebhookOrWriteAuthorized(HttpRequest req, out string? denialReason)
+    private Task<ApiAuthResult> AuthorizeWebhookOrUserAsync(HttpRequest req, CancellationToken cancellationToken)
     {
         var expectedWebhookSecret = Environment.GetEnvironmentVariable("BambuWebhookSecret");
         if (!string.IsNullOrWhiteSpace(expectedWebhookSecret) &&
             req.Headers.TryGetValue("X-Webhook-Secret", out var providedSecret) &&
-            string.Equals(expectedWebhookSecret, providedSecret.ToString(), StringComparison.Ordinal))
+            ApiAuthGuard.FixedTimeEqualsSecret(expectedWebhookSecret, providedSecret.ToString()))
         {
-            denialReason = null;
-            return true;
+            return Task.FromResult(ApiAuthResult.Allowed("webhook"));
         }
 
-        return authGuard.IsWriteAuthorized(req, out denialReason);
+        return authGuard.AuthorizeAsync(req, cancellationToken);
     }
 }

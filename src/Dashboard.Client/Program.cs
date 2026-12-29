@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Dashboard.Client;
 using Dashboard.Client.Auth;
 using Dashboard.Client.Services;
@@ -10,15 +9,41 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
+var hostBaseUri = new Uri(builder.HostEnvironment.BaseAddress);
+
+var googleAuthOptions = new GoogleAuthOptions();
+builder.Configuration.GetSection(GoogleAuthOptions.SectionName).Bind(googleAuthOptions);
+googleAuthOptions.IsDevFallbackActive = googleAuthOptions.ResolveUseDevFallback(builder.HostEnvironment.BaseAddress);
+builder.Services.AddSingleton(googleAuthOptions);
+
+EdgeAuthSessionDto? initialSession = null;
+if (!googleAuthOptions.IsDevFallbackActive)
+{
+    var sessionHttpClient = new HttpClient { BaseAddress = hostBaseUri };
+    initialSession = await EdgeSessionAuthStateProvider.FetchSessionAsync(sessionHttpClient, googleAuthOptions.SessionEndpoint);
+    builder.Services.AddSingleton(sp => new EdgeSessionAuthStateProvider(sessionHttpClient, googleAuthOptions, initialSession));
+    builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<EdgeSessionAuthStateProvider>());
+}
+else
+{
+    builder.Services.AddSingleton<DevAuthStateProvider>();
+    builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<DevAuthStateProvider>());
+}
+
 var apiBaseUrl = builder.Configuration["ApiBaseUrl"];
 var useStaticFallbackMode = builder.Configuration.GetValue<bool>("UseStaticFallbackMode");
+var edgeApiProxyEnabled = initialSession?.ApiProxyEnabled == true;
 var clientOptions = DashboardClientOptions.Resolve(
     apiBaseUrl,
     builder.HostEnvironment.BaseAddress,
-    useStaticFallbackMode);
-var resolvedApiUri = !string.IsNullOrWhiteSpace(apiBaseUrl)
-    ? new Uri(apiBaseUrl.TrimEnd('/') + "/")
-    : new Uri(builder.HostEnvironment.BaseAddress);
+    useStaticFallbackMode,
+    edgeApiProxyEnabled);
+
+var resolvedApiUri = edgeApiProxyEnabled || (!string.IsNullOrWhiteSpace(apiBaseUrl) && apiBaseUrl.TrimStart().StartsWith('/'))
+    ? hostBaseUri
+    : !string.IsNullOrWhiteSpace(apiBaseUrl)
+        ? new Uri(apiBaseUrl.TrimEnd('/') + "/")
+        : hostBaseUri;
 
 builder.Services.AddSingleton(clientOptions);
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = resolvedApiUri });
@@ -27,53 +52,12 @@ builder.Services.AddScoped<DashboardApiClient>();
 builder.Services.AddScoped<ITokenGeneratorJsInterop, TokenGeneratorJsInterop>();
 builder.Services.AddScoped<IThemeService, ThemeService>();
 
-var auth0Options = new Auth0Options();
-builder.Configuration.GetSection(Auth0Options.SectionName).Bind(auth0Options);
-builder.Services.AddSingleton(auth0Options);
-
-if (auth0Options.IsConfiguredForLiveOidc)
-{
-    builder.Services.AddOidcAuthentication(options =>
-    {
-        builder.Configuration.Bind(Auth0Options.SectionName, options.ProviderOptions);
-        options.ProviderOptions.ResponseType = "code";
-        options.ProviderOptions.DefaultScopes.Add("openid");
-        options.ProviderOptions.DefaultScopes.Add("profile");
-        options.ProviderOptions.DefaultScopes.Add("email");
-        options.UserOptions.RoleClaim = "roles";
-    });
-}
-else
-{
-    builder.Services.AddSingleton<DevAuthStateProvider>();
-    builder.Services.AddSingleton<AuthenticationStateProvider>(sp => sp.GetRequiredService<DevAuthStateProvider>());
-}
-
 builder.Services.AddAuthorizationCore(options =>
 {
-    options.AddPolicy("PrivateAccess", policy =>
+    options.AddPolicy(GoogleAuthOptions.AllowedUserPolicy, policy =>
     {
         policy.RequireAuthenticatedUser();
-        policy.RequireAssertion(context =>
-        {
-            var email = context.User.FindFirst(ClaimTypes.Email)?.Value
-                        ?? context.User.FindFirst("email")?.Value;
-
-            if (!string.IsNullOrWhiteSpace(email) &&
-                auth0Options.AllowedEmails.Any(allowed => string.Equals(allowed, email, StringComparison.OrdinalIgnoreCase)))
-            {
-                return true;
-            }
-
-            if (!string.IsNullOrWhiteSpace(auth0Options.RequiredRole) &&
-                (context.User.IsInRole(auth0Options.RequiredRole) ||
-                 context.User.HasClaim("roles", auth0Options.RequiredRole)))
-            {
-                return true;
-            }
-
-            return false;
-        });
+        policy.RequireRole(GoogleAuthOptions.AllowedUserRole);
     });
 });
 

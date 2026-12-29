@@ -47,9 +47,26 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
             ]
         };
 
+    private void AuthorizeUser(bool allowed = true)
+    {
+        var auth = this.AddAuthorization();
+        if (allowed)
+        {
+            auth.SetAuthorized("dev@localhost");
+            auth.SetRoles(Dashboard.Client.Auth.GoogleAuthOptions.AllowedUserRole);
+            auth.SetPolicies(Dashboard.Client.Auth.GoogleAuthOptions.AllowedUserPolicy);
+        }
+        else
+        {
+            auth.SetAuthorized("guest@example.com");
+            auth.SetRoles("viewer");
+        }
+    }
+
     [Fact]
     public void RendersActivePrintJobTempsAmsSlotsAndRecentJobs()
     {
+        AuthorizeUser();
         var handler = new StubHttpMessageHandler((_, _) =>
             Task.FromResult(StubHttpMessageHandler.JsonResponse(CreateFeed())));
 
@@ -78,6 +95,7 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
     [Fact]
     public void SimulateMqttPush_PostsStatusAndReloadsFeed()
     {
+        AuthorizeUser();
         var currentFeed = CreateFeed(progress: 68);
         var handler = new StubHttpMessageHandler((req, _) =>
         {
@@ -116,6 +134,7 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
     [Fact]
     public void SimulateMqttPush_UpdatesFeedLocally_WhenApiOffline()
     {
+        AuthorizeUser();
         var handler = new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Offline"));
         Services.AddSingleton(new DashboardApiClient(new HttpClient(handler)
         {
@@ -137,6 +156,7 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
     [Fact]
     public void SimulateMqttPush_ShowsInlineErrorAndPreservesStep_WhenBackendReturns401()
     {
+        AuthorizeUser();
         var currentFeed = CreateFeed(progress: 68);
         var postAttempt = 0;
         var handler = new StubHttpMessageHandler((req, _) =>
@@ -180,6 +200,27 @@ public sealed class BambuPrintMonitorWidgetTests : BunitContext
         {
             Assert.Contains("90%", cut.Markup);
             Assert.DoesNotContain("Failed to push simulated status", cut.Markup);
+        });
+    }
+
+    [Fact]
+    public void HidesSimulateMqttPushButton_WhenUserIsNotInAllowedUserRole()
+    {
+        AuthorizeUser(allowed: false);
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(StubHttpMessageHandler.JsonResponse(CreateFeed())));
+
+        Services.AddSingleton(new DashboardApiClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:7071/")
+        }));
+
+        var cut = Render<BambuPrintMonitorWidget>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Bambu Lab A1", cut.Markup);
+            Assert.Empty(cut.FindAll("button.btn-outline-info"));
         });
     }
 }

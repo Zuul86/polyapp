@@ -31,9 +31,27 @@ public sealed class FunctionsTests
         return context.Request;
     }
 
+    private static ScopedEnvironmentVariables UseLocalBypass() =>
+        new(
+            ("GoogleAuth__ClientId", null),
+            ("GoogleAuth__AllowedEmails", null),
+            ("GoogleAuth__EdgeProxySecret", null),
+            ("GoogleAuth__RequireAuth", null),
+            ("DashboardApiKey", null));
+
+    private static ScopedEnvironmentVariables UseGoogleAuth(string? webhookSecret = null) =>
+        new(
+            ("GoogleAuth__ClientId", ApiAuthGuardTests.TestClientId),
+            ("GoogleAuth__AllowedEmails", ApiAuthGuardTests.TestAllowedEmail),
+            ("GoogleAuth__EdgeProxySecret", ApiAuthGuardTests.TestEdgeSecret),
+            ("GoogleAuth__RequireAuth", "true"),
+            ("DashboardApiKey", null),
+            ("BambuWebhookSecret", webhookSecret));
+
     [Fact]
-    public void HealthFunction_Run_ReturnsOkWithHealthyPayloadAndRepositoryStorageMode()
+    public void HealthFunction_Run_RemainsOpen_EvenWhenGoogleAuthIsEnabled()
     {
+        using var env = UseGoogleAuth();
         var repo = new InMemoryUserItemsRepository();
         var fn = new HealthFunction(repo, NullLogger<HealthFunction>.Instance);
 
@@ -48,8 +66,56 @@ public sealed class FunctionsTests
     }
 
     [Fact]
+    public async Task AllNonHealthEndpoints_Return401WithoutCredentials_And403ForNonAllowlistedUser_AndSucceedWhenAllowlisted()
+    {
+        using var env = UseGoogleAuth();
+        var repo = new InMemoryUserItemsRepository();
+        var guard = new ApiAuthGuard();
+        var itemsFn = new UserItemsFunctions(repo, guard, NullLogger<UserItemsFunctions>.Instance);
+        var printFn = new PrintMonitorFunctions(repo, guard, NullLogger<PrintMonitorFunctions>.Instance);
+
+        var disallowedJwt = ApiAuthGuardTests.CreateEdgeProxyToken(email: "outsider@example.com");
+        var allowedJwt = ApiAuthGuardTests.CreateEdgeProxyToken(email: ApiAuthGuardTests.TestAllowedEmail);
+
+        HttpRequest MakeReq(string? token, string? body = null)
+        {
+            var req = CreateRequest(body: body);
+            if (token is not null)
+            {
+                req.Headers["X-Edge-Auth"] = token;
+            }
+            return req;
+        }
+
+        // 401 when missing credentials (GET + writes)
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await itemsFn.ListByPartitionAsync(MakeReq(null), PartitionKeys.Widgets, CancellationToken.None)).StatusCode);
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await itemsFn.GetByIdAsync(MakeReq(null), PartitionKeys.Widgets, "widget-token-gen", CancellationToken.None)).StatusCode);
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await itemsFn.UpsertAsync(MakeReq(null, """{"title":"Blocked","url":"https://example.com"}"""), PartitionKeys.Widgets, CancellationToken.None)).StatusCode);
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await itemsFn.DeleteAsync(MakeReq(null), PartitionKeys.Widgets, "widget-token-gen", CancellationToken.None)).StatusCode);
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await printFn.GetStatusAsync(MakeReq(null), CancellationToken.None)).StatusCode);
+        Assert.Equal(401, Assert.IsType<ObjectResult>(await printFn.IngestStatusAsync(MakeReq(null, """{"state":"Printing"}"""), CancellationToken.None)).StatusCode);
+
+        // 403 when validly signed for non-allowlisted user
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await itemsFn.ListByPartitionAsync(MakeReq(disallowedJwt), PartitionKeys.Widgets, CancellationToken.None)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await itemsFn.GetByIdAsync(MakeReq(disallowedJwt), PartitionKeys.Widgets, "widget-token-gen", CancellationToken.None)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await itemsFn.UpsertAsync(MakeReq(disallowedJwt, """{"title":"Blocked","url":"https://example.com"}"""), PartitionKeys.Widgets, CancellationToken.None)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await itemsFn.DeleteAsync(MakeReq(disallowedJwt), PartitionKeys.Widgets, "widget-token-gen", CancellationToken.None)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await printFn.GetStatusAsync(MakeReq(disallowedJwt), CancellationToken.None)).StatusCode);
+        Assert.Equal(403, Assert.IsType<ObjectResult>(await printFn.IngestStatusAsync(MakeReq(disallowedJwt, """{"state":"Printing"}"""), CancellationToken.None)).StatusCode);
+
+        // 200 / 204 when validly signed for allowlisted user
+        Assert.IsType<OkObjectResult>(await itemsFn.ListByPartitionAsync(MakeReq(allowedJwt), PartitionKeys.Widgets, CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await itemsFn.GetByIdAsync(MakeReq(allowedJwt), PartitionKeys.Widgets, "widget-token-gen", CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await itemsFn.UpsertAsync(MakeReq(allowedJwt, """{"id":"widget-auth-ok","title":"Allowed","url":"https://example.com"}"""), PartitionKeys.Widgets, CancellationToken.None));
+        Assert.IsType<NoContentResult>(await itemsFn.DeleteAsync(MakeReq(allowedJwt), PartitionKeys.Widgets, "widget-auth-ok", CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await printFn.GetStatusAsync(MakeReq(allowedJwt), CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await printFn.IngestStatusAsync(MakeReq(allowedJwt, """{"state":"Printing","jobName":"Allowed.3mf"}"""), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task UserItemsFunctions_ListByPartitionAsync_ReturnsBadRequest_ForUnknownPartitionKey()
     {
+        using var env = UseLocalBypass();
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
             new ApiAuthGuard(),
@@ -63,6 +129,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task UserItemsFunctions_ListByPartitionAsync_AcceptsMixedCasePartitionKey()
     {
+        using var env = UseLocalBypass();
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
             new ApiAuthGuard(),
@@ -78,6 +145,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task UserItemsFunctions_ListByPartitionAsync_FiltersPrivateWidgets_WhenIncludePrivateIsFalse()
     {
+        using var env = UseLocalBypass();
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
             new ApiAuthGuard(),
@@ -97,6 +165,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task UserItemsFunctions_GetByIdAsync_ReturnsNotFound_WhenMissing_AndOk_WhenPresent()
     {
+        using var env = UseLocalBypass();
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
             new ApiAuthGuard(),
@@ -111,33 +180,12 @@ public sealed class FunctionsTests
         Assert.Equal("3D Token Generator", element.GetProperty("title").GetString());
     }
 
-    [Fact]
-    public async Task UserItemsFunctions_UpsertAsync_ReturnsUnauthorized_WhenAuthGuardDenies()
-    {
-        using var env = new ScopedEnvironmentVariables(
-            ("Auth0__Authority", "https://tenant.us.auth0.com"),
-            ("DashboardApiKey", null));
-
-        var fn = new UserItemsFunctions(
-            new InMemoryUserItemsRepository(),
-            new ApiAuthGuard(),
-            NullLogger<UserItemsFunctions>.Instance);
-
-        var result = await fn.UpsertAsync(
-            CreateRequest(body: """{"title":"Blocked","url":"https://example.com"}"""),
-            PartitionKeys.Widgets,
-            CancellationToken.None);
-
-        var obj = Assert.IsType<ObjectResult>(result);
-        Assert.Equal(StatusCodes.Status401Unauthorized, obj.StatusCode);
-    }
-
     [Theory]
     [InlineData("{not-valid-json")]
     [InlineData("[1,2,3]")]
     public async Task UserItemsFunctions_UpsertAsync_ReturnsBadRequest_ForMalformedOrNonObjectJson(string payload)
     {
-        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+        using var env = UseLocalBypass();
 
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
@@ -152,7 +200,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task UserItemsFunctions_UpsertAndDelete_PersistAndRemoveItem()
     {
-        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+        using var env = UseLocalBypass();
 
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
@@ -178,7 +226,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task UserItemsFunctions_UpsertGetAndDelete_ReturnBadRequest_ForInvalidRowKeyCharacter()
     {
-        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+        using var env = UseLocalBypass();
 
         var fn = new UserItemsFunctions(
             new InMemoryUserItemsRepository(),
@@ -201,7 +249,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task UserItemsFunctions_UpsertAsync_ReturnsBadRequest_ForOversizedPayload()
     {
-        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+        using var env = UseLocalBypass();
 
         var tableClient = new TableStorageUserItemsRepositoryTests.FakeTableClient();
         using var repo = new TableStorageUserItemsRepository(tableClient);
@@ -222,6 +270,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task PrintMonitorFunctions_GetStatusAsync_SeparatesCurrentFromRecentJobs()
     {
+        using var env = UseLocalBypass();
         var fn = new PrintMonitorFunctions(
             new InMemoryUserItemsRepository(),
             new ApiAuthGuard(),
@@ -239,12 +288,9 @@ public sealed class FunctionsTests
     }
 
     [Fact]
-    public async Task PrintMonitorFunctions_IngestStatusAsync_AllowsWebhookSecret_WhenAuth0Configured()
+    public async Task PrintMonitorFunctions_IngestStatusAsync_AllowsWebhookSecret_WhenGoogleAuthConfigured()
     {
-        using var env = new ScopedEnvironmentVariables(
-            ("Auth0__Authority", "https://tenant.us.auth0.com"),
-            ("DashboardApiKey", null),
-            ("BambuWebhookSecret", "mqtt-hook-secret"));
+        using var env = UseGoogleAuth(webhookSecret: "mqtt-hook-secret");
 
         var repo = new InMemoryUserItemsRepository();
         var fn = new PrintMonitorFunctions(repo, new ApiAuthGuard(), NullLogger<PrintMonitorFunctions>.Instance);
@@ -275,12 +321,9 @@ public sealed class FunctionsTests
     }
 
     [Fact]
-    public async Task PrintMonitorFunctions_IngestStatusAsync_ReturnsUnauthorized_WhenSecretMissingAndAuth0Configured()
+    public async Task PrintMonitorFunctions_IngestStatusAsync_ReturnsUnauthorized_WhenSecretMissingAndGoogleAuthConfigured()
     {
-        using var env = new ScopedEnvironmentVariables(
-            ("Auth0__Authority", "https://tenant.us.auth0.com"),
-            ("DashboardApiKey", null),
-            ("BambuWebhookSecret", "mqtt-hook-secret"));
+        using var env = UseGoogleAuth(webhookSecret: "mqtt-hook-secret");
 
         var fn = new PrintMonitorFunctions(
             new InMemoryUserItemsRepository(),
@@ -298,7 +341,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task PrintMonitorFunctions_IngestStatusAsync_ReturnsBadRequest_ForInvalidJson()
     {
-        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+        using var env = UseLocalBypass();
 
         var fn = new PrintMonitorFunctions(
             new InMemoryUserItemsRepository(),
@@ -313,7 +356,7 @@ public sealed class FunctionsTests
     [Fact]
     public async Task PrintMonitorFunctions_IngestStatusAsync_ReturnsBadRequestAndLeavesLatestUntouched_ForInvalidHistoryId()
     {
-        using var env = new ScopedEnvironmentVariables(("Auth0__Authority", null));
+        using var env = UseLocalBypass();
 
         var repo = new InMemoryUserItemsRepository();
         var originalLatest = await repo.GetByIdAsync(PartitionKeys.PrintHistory, PrintMonitorFunctions.LatestStatusDocumentId);

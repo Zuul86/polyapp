@@ -1,13 +1,14 @@
 @page "/"
+@attribute [Authorize(Policy = GoogleAuthOptions.AllowedUserPolicy)]
 
-<PageTitle>Public Dashboard • MiniAppHub</PageTitle>
+<PageTitle>Dashboard • MiniAppHub</PageTitle>
 
 <div class="page-header">
     <div>
-        <div class="view-pill public">Public View</div>
+        <div class="view-pill public">Dashboard • Google Protected</div>
         <h1>Personal Mini-App Dashboard</h1>
         <p class="page-lead">
-            Unauthenticated public tools, live Azure Functions status, and browser-native mini-apps.
+            Allowlist-protected tools, live Azure Functions health status, and browser-native mini-apps.
         </p>
     </div>
     <div class="page-header-actions">

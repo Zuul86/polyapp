@@ -75,17 +75,21 @@ Copy [src/Dashboard.Api/local.settings.sample.json](../src/Dashboard.Api/local.s
 
 Defined in [.github/workflows/ci-build.yml](../.github/workflows/ci-build.yml):
 - Triggers on every `pull_request` targeting `main` and every `push` to `main`.
-- Runs on `ubuntu-latest` with `.NET 10.0.x`:
+- Runs on `ubuntu-latest` with `.NET 10.0.x` and `Node.js 22`:
   1. `dotnet restore MiniAppHub.slnx`
   2. `dotnet build MiniAppHub.slnx --configuration Release --no-restore -warnaserror`
-  3. `dotnet publish src/Dashboard.Client/Dashboard.Client.csproj --configuration Release --no-build --output release`
+  3. `dotnet test MiniAppHub.slnx --configuration Release --no-build --verbosity normal`
+  4. `dotnet publish src/Dashboard.Client/Dashboard.Client.csproj --configuration Release --no-build --output release`
+  5. `node --test tests/edge/google-auth-core.test.ts`
 - **Branch Protection:** `main` requires the `build` check to pass (`strict: true`, `enforce_admins: true`) before any PR can be merged.
 
 ---
 
 ## 5. Static Frontend Hosting (Netlify)
 
-Configured in [netlify.toml](../netlify.toml):
+Configured in [netlify.toml](../netlify.toml) and [netlify/edge-functions/google-auth.ts](../netlify/edge-functions/google-auth.ts):
 - Pins `DOTNET_VERSION = "10.0"`.
 - Publishes `src/Dashboard.Client/Dashboard.Client.csproj -c Release -o release` and serves `release/wwwroot`.
-- Includes a SPA fallback redirect (`/* -> /index.html`, status `200`) so client-side Blazor routes (`/private`, `/tools/token-generator`, `/authentication/*`) resolve properly on direct navigation or page refresh.
+- Applies companion security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Content-Security-Policy: frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`).
+- Protects all routes and static assets behind the Google OAuth 2.0 + allowlist Edge Function (see [google-auth-setup.md](./google-auth-setup.md)).
+- Includes a SPA fallback redirect (`/* -> /index.html`, status `200`) so client-side Blazor routes (`/private`, `/tools/token-generator`) resolve properly on direct navigation or page refresh once authenticated.

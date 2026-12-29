@@ -8,13 +8,15 @@
         </div>
 
         <div class="widget-actions">
-            <button type="button"
-                    class="btn btn-sm btn-outline-info"
-                    title="Simulate an incoming Home Assistant / BamBuddy MQTT webhook push to POST /api/print-status"
-                    disabled="@_isBusy"
-                    @onclick="SimulateMqttPushAsync">
-                @(_isBusy ? "Pushing..." : "Simulate MQTT Push")
-            </button>
+            <AuthorizeView Policy="@GoogleAuthOptions.AllowedUserPolicy">
+                <button type="button"
+                        class="btn btn-sm btn-outline-info"
+                        title="Simulate an incoming Home Assistant / BamBuddy MQTT webhook push to POST /api/print-status"
+                        disabled="@_isBusy"
+                        @onclick="SimulateMqttPushAsync">
+                    @(_isBusy ? "Pushing..." : "Simulate MQTT Push")
+                </button>
+            </AuthorizeView>
         </div>
     </div>
 
@@ -108,6 +110,9 @@
 </section>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
     private PrintMonitorFeedDto? _feed;
     private bool _isBusy;
     private int _simulationStep;
@@ -123,8 +128,26 @@
         _feed = await ApiClient.GetPrintMonitorFeedAsync();
     }
 
+    private async Task<bool> IsWriteAuthorizedAsync()
+    {
+        if (AuthenticationStateTask is null)
+        {
+            return false;
+        }
+
+        var authState = await AuthenticationStateTask;
+        return authState.User.Identity?.IsAuthenticated == true &&
+               authState.User.IsInRole(GoogleAuthOptions.AllowedUserRole);
+    }
+
     private async Task SimulateMqttPushAsync()
     {
+        if (!await IsWriteAuthorizedAsync())
+        {
+            _errorMessage = "Authentication required to push print status.";
+            return;
+        }
+
         _isBusy = true;
         _errorMessage = null;
         try

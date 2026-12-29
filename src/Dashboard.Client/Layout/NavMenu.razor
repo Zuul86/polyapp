@@ -17,15 +17,15 @@
         <span class="nav-label-compact" aria-hidden="true">•••</span>
     </div>
 
-    <NavLink class="sidebar-link" href="" Match="NavLinkMatch.All" title="Public Dashboard" @onclick="CloseMobileDrawerAsync">
+    <NavLink class="sidebar-link" href="" Match="NavLinkMatch.All" title="Dashboard" @onclick="CloseMobileDrawerAsync">
         <span class="nav-icon" aria-hidden="true">🌐</span>
-        <span class="nav-label">Public View</span>
+        <span class="nav-label">Dashboard</span>
     </NavLink>
 
-    <NavLink class="sidebar-link" href="private" title="Private Dashboard (Auth0 Protected)" @onclick="CloseMobileDrawerAsync">
+    <NavLink class="sidebar-link" href="private" title="Private Dashboard (Google Allowlist Protected)" @onclick="CloseMobileDrawerAsync">
         <span class="nav-icon" aria-hidden="true">🔒</span>
         <span class="nav-label">Private View</span>
-        <span class="nav-badge">Auth0</span>
+        <span class="nav-badge">Google</span>
     </NavLink>
 
     <div class="nav-section-label">

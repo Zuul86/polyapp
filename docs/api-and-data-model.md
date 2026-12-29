@@ -62,34 +62,33 @@ Defined in [IUserItemsRepository.cs](../src/Dashboard.Api/Services/IUserItemsRep
 ### `GET /api/items/{partitionKey}`
 - **Function:** `GetItemsByPartition` in [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs)
 - **Route Parameters:** `partitionKey` (`tokens`, `widgets`, or `print-history`)
-- **Auth:** Anonymous
+- **Auth:** Requires `ApiAuthGuard` (`X-Edge-Auth` HS256 JWT, RS256 Google ID token `Authorization: Bearer`, or `X-Api-Key`; returns `401` or `403` when unauthorized). Zero-config local bypass only when all `GoogleAuth__*` vars are empty and `GoogleAuth__RequireAuth` is not `"true"`.
 - **Response (`200 OK`):** JSON array of documents in that partition ordered by `sortOrder ASC`, then `updatedAtUtc DESC`. Returns `400 Bad Request` if `partitionKey` is not in `PartitionKeys.All`.
 
 ### `GET /api/items/{partitionKey}/{id}`
 - **Function:** `GetItemById` in [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs)
-- **Auth:** Anonymous
+- **Auth:** Requires `ApiAuthGuard` (`401`/`403` on failure).
 - **Response:** `200 OK` with the JSON document, or `404 Not Found`.
 
-### `POST /api/items/{partitionKey}`
+### `POST` / `PUT /api/items/{partitionKey}`
 - **Function:** `UpsertItem` in [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs)
-- **Auth:** Requires `Authorization: Bearer <token>` or `X-Dev-Auth: true` (when `AllowDevAuthBypass` is enabled).
+- **Auth:** Requires `ApiAuthGuard` (`401`/`403` on failure).
 - **Behavior:** Ensures `id` (auto-generated GUID if missing), sets `partitionKey` from the route, stamps `updatedAtUtc`, and upserts into `IUserItemsRepository`.
 - **Response:** `200 OK` with the persisted JSON document.
 
 ### `DELETE /api/items/{partitionKey}/{id}`
 - **Function:** `DeleteItem` in [UserItemsFunctions.cs](../src/Dashboard.Api/Functions/UserItemsFunctions.cs)
-- **Auth:** Requires `Authorization: Bearer <token>` or `X-Dev-Auth: true`.
+- **Auth:** Requires `ApiAuthGuard` (`401`/`403` on failure).
 - **Response:** `204 No Content` if deleted, or `404 Not Found`.
 
 ### `GET /api/print-status`
 - **Function:** `GetPrintStatus` in [PrintMonitorFunctions.cs](../src/Dashboard.Api/Functions/PrintMonitorFunctions.cs)
-- **Auth:** Anonymous
+- **Auth:** Requires `ApiAuthGuard` (`401`/`403` on failure).
 - **Response (`200 OK` — `PrintMonitorFeedDto` in [PrintStatusDto.cs](../src/Dashboard.Shared/Models/PrintStatusDto.cs)):**
   - `current`: The latest active print status (`id = "print-latest"`).
   - `recentJobs`: Up to 8 historical print job snapshots from `"print-history"`.
 
 ### `POST /api/print-status`
 - **Function:** `IngestPrintStatus` in [PrintMonitorFunctions.cs](../src/Dashboard.Api/Functions/PrintMonitorFunctions.cs)
-- **Query Params:** Optional `?archiveHistory=true` to also write a timestamped historical job snapshot (`bambu-a1-job-...`).
-- **Auth:** Requires `X-Print-Api-Key: <PrintMonitorApiKey>`, `Authorization: Bearer <token>`, or `X-Dev-Auth: true`.
+- **Auth:** Requires constant-time `X-Webhook-Secret: <BambuWebhookSecret>` OR `ApiAuthGuard` (`401`/`403` on failure).
 - **Body:** `PrintStatusDto` JSON payload from Home Assistant / BamBuddy MQTT webhook or the dashboard's **Simulate MQTT Push** action.
