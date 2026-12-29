@@ -85,11 +85,19 @@ Defined in [.github/workflows/ci-build.yml](../.github/workflows/ci-build.yml):
 
 ---
 
-## 5. Static Frontend Hosting (Netlify)
+## 5. Static Frontend Hosting & Automated Deploy (Netlify)
 
-Configured in [netlify.toml](../netlify.toml) and [netlify/edge-functions/google-auth.ts](../netlify/edge-functions/google-auth.ts):
+Configured in [netlify.toml](../netlify.toml), [netlify/edge-functions/google-auth.ts](../netlify/edge-functions/google-auth.ts), and [.github/workflows/deploy-netlify.yml](../.github/workflows/deploy-netlify.yml):
 - Pins `DOTNET_VERSION = "10.0"`.
 - Publishes `src/Dashboard.Client/Dashboard.Client.csproj -c Release -o release` and serves `release/wwwroot`.
 - Applies companion security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Content-Security-Policy: frame-ancestors 'none'`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`).
 - Protects all routes and static assets behind the Google OAuth 2.0 + allowlist Edge Function (see [google-auth-setup.md](./google-auth-setup.md)).
 - Includes a SPA fallback redirect (`/* -> /index.html`, status `200`) so client-side Blazor routes (`/private`, `/tools/token-generator`) resolve properly on direct navigation or page refresh once authenticated.
+
+### GitHub Actions Production Deploy (`.github/workflows/deploy-netlify.yml`)
+- Triggers automatically on `push` to `main` (when PRs are merged) and manually via `workflow_dispatch`.
+- Runs `dotnet restore`, `dotnet build --configuration Release --no-restore -warnaserror`, `dotnet test`, and `node --test tests/edge/google-auth-core.test.ts`, then runs `npx --yes netlify-cli deploy --prod --context production` so `netlify.toml` publishes `release/wwwroot` and bundles `netlify/edge-functions/google-auth.ts` atomically.
+- Required GitHub Actions settings (**Settings → Secrets and variables → Actions**):
+  - `NETLIFY_AUTH_TOKEN` *(Secret)* — Netlify Personal Access Token.
+  - `NETLIFY_SITE_ID` *(Secret or Variable)* — Netlify Project/Site ID.
+- **Avoid duplicate/competing deploys:** If the Netlify project also has native Git Continuous Deployment connected, stop/unlink Netlify's built-in Git builds (**Project configuration → Build & deploy → Continuous deployment → Stop builds**) so pushes to `main` do not run duplicate builds or overwrite GitHub Actions CLI deploys.
