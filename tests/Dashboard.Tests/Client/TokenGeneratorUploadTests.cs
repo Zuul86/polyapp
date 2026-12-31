@@ -5,6 +5,7 @@ using Dashboard.Client.Services;
 using Dashboard.Shared.Models;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -34,10 +35,10 @@ public sealed class TokenGeneratorUploadTests : BunitContext
     }
 
     [Fact]
-    public void FrontFace_RendersBrowseFilesWithoutAccept_AndMediaPickerWithImageAccept()
+    public async Task FrontFace_RendersBrowseFilesWithoutAccept_AndMediaPickerWithImageAccept()
     {
         var cut = Render<TokenGenerator>();
-        cut.Find("button[data-tab='front']").Click();
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
 
         var filesLabel = cut.Find("label[data-upload-trigger='files']");
         var filesInput = cut.Find("input#artwork-files-input-front[data-upload-source='files']");
@@ -56,10 +57,10 @@ public sealed class TokenGeneratorUploadTests : BunitContext
     }
 
     [Fact]
-    public void BrowseFiles_UploadsSvgWithOctetStreamMime_LoadsOntoFrontFace()
+    public async Task BrowseFiles_UploadsSvgWithOctetStreamMime_LoadsOntoFrontFace()
     {
         var cut = Render<TokenGenerator>();
-        cut.Find("button[data-tab='front']").Click();
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
 
         var filesInput = FindUploadInput(cut, "files");
         filesInput.UploadFiles(InputFileContent.CreateFromText(
@@ -67,8 +68,11 @@ public sealed class TokenGeneratorUploadTests : BunitContext
             "emblem.svg",
             contentType: "application/octet-stream"));
 
-        Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
-        Assert.Contains("Loaded 'emblem.svg' onto Front Face.", cut.Find(".token-status-banner.success").TextContent);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
+            Assert.Contains("Loaded 'emblem.svg' onto Front Face.", cut.Find(".token-status-banner.success").TextContent);
+        });
 
         cut.WaitForAssertion(() =>
         {
@@ -79,10 +83,10 @@ public sealed class TokenGeneratorUploadTests : BunitContext
     }
 
     [Fact]
-    public void BrowseFiles_UploadsJpgWithEmptyMime_UsesJpegDataUriForNormalization()
+    public async Task BrowseFiles_UploadsJpgWithEmptyMime_UsesJpegDataUriForNormalization()
     {
         var cut = Render<TokenGenerator>();
-        cut.Find("button[data-tab='front']").Click();
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
 
         var filesInput = FindUploadInput(cut, "files");
         filesInput.UploadFiles(InputFileContent.CreateFromBinary(
@@ -90,16 +94,19 @@ public sealed class TokenGeneratorUploadTests : BunitContext
             "download-photo.jpg",
             contentType: ""));
 
-        Assert.Contains("download-photo.jpg", cut.Find(".upload-caption").TextContent);
-        Assert.Equal(1, _fakeJs.NormalizeCallCount);
-        Assert.StartsWith("data:image/jpeg;base64,", _fakeJs.LastNormalizeInputUri);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("download-photo.jpg", cut.Find(".upload-caption").TextContent);
+            Assert.Equal(1, _fakeJs.NormalizeCallCount);
+            Assert.StartsWith("data:image/jpeg;base64,", _fakeJs.LastNormalizeInputUri);
+        });
     }
 
     [Fact]
-    public void MediaPicker_UploadsPng_LoadsOntoFrontFace()
+    public async Task MediaPicker_UploadsPng_LoadsOntoFrontFace()
     {
         var cut = Render<TokenGenerator>();
-        cut.Find("button[data-tab='front']").Click();
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
 
         var mediaInput = FindUploadInput(cut, "media");
         mediaInput.UploadFiles(InputFileContent.CreateFromBinary(
@@ -107,57 +114,63 @@ public sealed class TokenGeneratorUploadTests : BunitContext
             "library.png",
             contentType: "image/png"));
 
-        Assert.Contains("library.png", cut.Find(".upload-caption").TextContent);
-        Assert.Equal(1, _fakeJs.NormalizeCallCount);
-        Assert.StartsWith("data:image/png;base64,", _fakeJs.LastNormalizeInputUri);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("library.png", cut.Find(".upload-caption").TextContent);
+            Assert.Equal(1, _fakeJs.NormalizeCallCount);
+            Assert.StartsWith("data:image/png;base64,", _fakeJs.LastNormalizeInputUri);
+        });
     }
 
     [Fact]
-    public void BrowseFiles_UnsupportedFile_ShowsErrorWithoutOverwritingExistingArtwork()
+    public async Task BrowseFiles_UnsupportedFile_ShowsErrorWithoutOverwritingExistingArtwork()
     {
         var cut = Render<TokenGenerator>();
-        cut.Find("button[data-tab='front']").Click();
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
 
         FindUploadInput(cut, "files").UploadFiles(InputFileContent.CreateFromText(
             ValidSvg,
             "emblem.svg",
             contentType: "image/svg+xml"));
 
-        Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent));
 
         FindUploadInput(cut, "files").UploadFiles(InputFileContent.CreateFromText(
             "%PDF-1.7",
             "notes.pdf",
             contentType: "application/pdf"));
 
-        Assert.Contains("Unsupported file 'notes.pdf'", cut.Find(".token-status-banner.error").TextContent);
-        Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
-        Assert.Equal(0, _fakeJs.NormalizeCallCount);
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Unsupported file 'notes.pdf'", cut.Find(".token-status-banner.error").TextContent);
+            Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
+            Assert.Equal(0, _fakeJs.NormalizeCallCount);
+        });
     }
 
     [Fact]
-    public void ClearAndBackTab_ResetsInputAndUsesDistinctBackFaceInputIds()
+    public async Task ClearAndBackTab_ResetsInputAndUsesDistinctBackFaceInputIds()
     {
         var cut = Render<TokenGenerator>();
-        cut.Find("button[data-tab='front']").Click();
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
 
         FindUploadInput(cut, "files").UploadFiles(InputFileContent.CreateFromText(
             ValidSvg,
             "emblem.svg",
             contentType: "image/svg+xml"));
-        Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent));
 
-        cut.Find("button[data-action='clear-artwork']").Click();
+        await cut.Find("button[data-action='clear-artwork']").ClickAsync(new MouseEventArgs());
         Assert.Empty(cut.FindAll(".upload-caption"));
 
         FindUploadInput(cut, "files").UploadFiles(InputFileContent.CreateFromText(
             ValidSvg,
             "emblem.svg",
             contentType: "image/svg+xml"));
-        Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent);
+        cut.WaitForAssertion(() => Assert.Contains("emblem.svg", cut.Find(".upload-caption").TextContent));
 
-        cut.Find("button[data-tab='back']").Click();
-        cut.Find("input[type='checkbox']").Change(true);
+        await cut.Find("button[data-tab='back']").ClickAsync(new MouseEventArgs());
+        await cut.Find("input[type='checkbox']").ChangeAsync(new ChangeEventArgs { Value = true });
 
         var backFilesInput = cut.Find("input#artwork-files-input-back[data-upload-source='files']");
         var backMediaInput = cut.Find("input#artwork-media-input-back[data-upload-source='media']");

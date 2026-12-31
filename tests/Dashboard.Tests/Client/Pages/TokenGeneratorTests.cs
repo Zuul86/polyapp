@@ -6,6 +6,7 @@ using Dashboard.Client.Services;
 using Dashboard.Shared.Models;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -164,37 +165,37 @@ public sealed class TokenGeneratorTests : BunitContext
     }
 
     [Fact]
-    public void IndependentFrontAndBackText_AndCopyFrontToBack_UpdatesBackFaceOnlyWhenRequested()
+    public async Task IndependentFrontAndBackText_AndCopyFrontToBack_UpdatesBackFaceOnlyWhenRequested()
     {
         RegisterServices((_, _) => throw new HttpRequestException("Offline"));
 
         var cut = Render<TokenGenerator>();
         cut.WaitForAssertion(() => Assert.Contains("Default Commemorative Coin", cut.Markup));
 
-        cut.Find("button[data-tab='front']").Click();
-        cut.Find("input[data-field='topRimText']").Input("NEW WORLD");
-        cut.Find("input[data-field='bottomRimText']").Input("RIDERS");
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
+        await cut.Find("input[data-field='topRimText']").InputAsync(new ChangeEventArgs { Value = "NEW WORLD" });
+        await cut.Find("input[data-field='bottomRimText']").InputAsync(new ChangeEventArgs { Value = "RIDERS" });
 
-        cut.Find("button[data-tab='back']").Click();
+        await cut.Find("button[data-tab='back']").ClickAsync(new MouseEventArgs());
         Assert.Equal("POLYAPP", cut.Find("input[data-field='topRimText']").GetAttribute("value"));
         Assert.Equal("2026", cut.Find("input[data-field='bottomRimText']").GetAttribute("value"));
 
-        cut.Find("button[data-action='copy-front-to-back']").Click();
+        await cut.Find("button[data-action='copy-front-to-back']").ClickAsync(new MouseEventArgs());
         Assert.Equal("NEW WORLD", cut.Find("input[data-field='topRimText']").GetAttribute("value"));
         Assert.Equal("RIDERS", cut.Find("input[data-field='bottomRimText']").GetAttribute("value"));
     }
 
     [Fact]
-    public void MatchRimHeightButton_SyncsTextAndArtworkDepthToRimRelief()
+    public async Task MatchRimHeightButton_SyncsTextAndArtworkDepthToRimRelief()
     {
         RegisterServices((_, _) => throw new HttpRequestException("Offline"));
 
         var cut = Render<TokenGenerator>();
         cut.WaitForAssertion(() => Assert.Contains("Default Commemorative Coin", cut.Markup));
 
-        cut.Find("input[data-field='rimReliefMm']").Input("1.2");
-        cut.Find("button[data-tab='front']").Click();
-        cut.Find("button[data-action='match-rim-height']").Click();
+        await cut.Find("input[data-field='rimReliefMm']").InputAsync(new ChangeEventArgs { Value = "1.2" });
+        await cut.Find("button[data-tab='front']").ClickAsync(new MouseEventArgs());
+        await cut.Find("button[data-action='match-rim-height']").ClickAsync(new MouseEventArgs());
 
         Assert.Equal("1.2", cut.Find("input[data-field='textDepthMm']").GetAttribute("value"));
         Assert.Equal("1.2", cut.Find("input[data-field='artworkDepthMm']").GetAttribute("value"));
