@@ -947,13 +947,16 @@
     {
         try
         {
-            await Task.Delay(180, token);
+            await Task.Delay(180, token).ConfigureAwait(false);
             if (!_disposed && _viewportInitialized)
             {
-                await TriggerImmediateRebuildAsync(token);
+                await InvokeAsync(() => TriggerImmediateRebuildAsync(token));
             }
         }
         catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
         {
         }
     }
