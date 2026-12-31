@@ -175,6 +175,9 @@
             {
                 var isFront = _activeTab == "front";
                 var face = isFront ? _preset.FrontFace : _preset.BackFace;
+                var faceKey = isFront ? "front" : "back";
+                var filesInputId = $"artwork-files-input-{faceKey}";
+                var mediaInputId = $"artwork-media-input-{faceKey}";
 
                 <div class="face-quick-actions">
                     <button type="button"
@@ -264,26 +267,50 @@
                         </select>
                     </div>
 
-                    <div class="control-group">
-                        <label>Upload SVG (&le; 256 KB) or PNG/JPG/WebP (&le; 2 MB)</label>
+                    <fieldset class="control-group upload-fieldset">
+                        <legend class="upload-group-label">Upload SVG (&le; 256 KB) or PNG/JPG/WebP (&le; 2 MB)</legend>
                         <div class="upload-row">
-                            <InputFile accept=".svg,.png,.jpg,.jpeg,.webp"
-                                       class="token-file-input"
-                                       OnChange="e => OnArtworkFileSelectedAsync(e, isFront)" />
+                            <div class="upload-picker-control">
+                                <InputFile @key="@($"files-{faceKey}-{_uploadInputResetKey}")"
+                                           id="@filesInputId"
+                                           class="visually-hidden"
+                                           data-upload-source="files"
+                                           OnChange="e => OnArtworkFileSelectedAsync(e, isFront)" />
+                                <label for="@filesInputId"
+                                       class="btn btn-sm btn-outline-info upload-picker-btn"
+                                       data-upload-trigger="files">
+                                    Browse Files
+                                </label>
+                            </div>
+                            <div class="upload-picker-control">
+                                <InputFile @key="@($"media-{faceKey}-{_uploadInputResetKey}")"
+                                           id="@mediaInputId"
+                                           accept="@TokenArtworkUploadValidator.MediaPickerAccept"
+                                           class="visually-hidden"
+                                           data-upload-source="media"
+                                           OnChange="e => OnArtworkFileSelectedAsync(e, isFront)" />
+                                <label for="@mediaInputId"
+                                       class="btn btn-sm btn-outline-info upload-picker-btn"
+                                       data-upload-trigger="media">
+                                    Media Picker
+                                </label>
+                            </div>
                             @if (!string.IsNullOrWhiteSpace(face.AssetFileName))
                             {
                                 <button type="button"
-                                        class="btn btn-sm btn-outline-secondary"
+                                        class="btn btn-sm btn-outline-secondary upload-clear-btn"
+                                        data-action="clear-artwork"
                                         @onclick="() => ClearUploadedArtwork(isFront)">
                                     Clear
                                 </button>
                             }
                         </div>
+                        <div class="field-hint">Use Browse Files for Downloads or SVGs on mobile; Media Picker opens your photo library.</div>
                         @if (!string.IsNullOrWhiteSpace(face.AssetFileName))
                         {
                             <div class="upload-caption">Loaded: <code>@face.AssetFileName</code></div>
                         }
-                    </div>
+                    </fieldset>
 
                     <div class="control-grid-2">
                         <div class="control-group">
@@ -560,6 +587,7 @@
     private bool _disposed;
     private string? _statusMessage;
     private bool _statusIsError;
+    private int _uploadInputResetKey;
     private CancellationTokenSource? _debounceCts;
 
     protected override async Task OnInitializedAsync()
@@ -674,6 +702,7 @@
             AssetDataUri = null,
             AssetFileName = null
         });
+        _uploadInputResetKey++;
     }
 
     private void OnUseHeightmapChanged(bool isFront, bool useHeightmap)
@@ -692,38 +721,18 @@
         var file = e.File;
         if (file is null) return;
 
-        var ext = Path.GetExtension(file.Name).ToLowerInvariant();
-        var isSvg = ext == ".svg" || string.Equals(file.ContentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase);
-        var isAllowedRasterExt = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
-        var isAllowedRasterMime = file.ContentType.Equals("image/png", StringComparison.OrdinalIgnoreCase) ||
-                                  file.ContentType.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase) ||
-                                  file.ContentType.Equals("image/webp", StringComparison.OrdinalIgnoreCase);
-        var isRaster = !isSvg && (isAllowedRasterExt || (string.IsNullOrEmpty(ext) && isAllowedRasterMime));
-
-        if (!isSvg && !isRaster)
-        {
-            SetStatus($"Unsupported file '{file.Name}'. Upload an SVG, PNG, JPG, or WebP image.", isError: true);
-            return;
-        }
-
-        if (isSvg && file.Size > TokenPresetValidator.MaxSvgBytes)
-        {
-            var kb = (int)Math.Ceiling(file.Size / 1024.0);
-            SetStatus($"SVG '{file.Name}' exceeds the 256 KB limit ({kb} KB). Simplify paths and try again.", isError: true);
-            return;
-        }
-
-        if (!isSvg && file.Size > TokenPresetValidator.MaxRasterUploadBytes)
-        {
-            SetStatus($"Image '{file.Name}' exceeds the 2 MB upload limit.", isError: true);
-            return;
-        }
-
         try
         {
-            var maxAllowed = isSvg ? TokenPresetValidator.MaxSvgBytes : TokenPresetValidator.MaxRasterUploadBytes;
+            var validation = TokenArtworkUploadValidator.ValidateMetadata(file.Name, file.ContentType, file.Size);
+            if (!validation.IsValid)
+            {
+                SetStatus(validation.ErrorMessage!, isError: true);
+                return;
+            }
+
+            var isSvg = validation.Kind == TokenArtworkKind.Svg;
             using var ms = new MemoryStream();
-            await file.OpenReadStream(maxAllowed).CopyToAsync(ms);
+            await file.OpenReadStream(validation.MaxAllowedBytes).CopyToAsync(ms);
             var bytes = ms.ToArray();
 
             if (isSvg && !IsValidSvgMarkup(bytes, out var svgError))
@@ -732,10 +741,7 @@
                 return;
             }
 
-            var mime = isSvg
-                ? "image/svg+xml"
-                : string.IsNullOrWhiteSpace(file.ContentType) ? "image/png" : file.ContentType;
-            var rawDataUri = $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            var rawDataUri = $"data:{validation.CanonicalMimeType};base64,{Convert.ToBase64String(bytes)}";
 
             var storedDataUri = isSvg
                 ? rawDataUri
@@ -753,6 +759,10 @@
         catch (Exception ex)
         {
             SetStatus($"Failed to read '{file.Name}': {ex.Message}", isError: true);
+        }
+        finally
+        {
+            _uploadInputResetKey++;
         }
     }
 

@@ -131,7 +131,7 @@
     gap: 0.35rem;
 }
 
-.control-group label {
+.control-group > label {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -205,16 +205,61 @@
     cursor: pointer;
 }
 
+.upload-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.upload-group-label {
+    float: none;
+    width: auto;
+    padding: 0;
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: inherit;
+    color: #cbd5e1;
+}
+
 .upload-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
 }
 
-.token-file-input {
-    font-size: 0.78rem;
-    color: #cbd5e1;
-    width: 100%;
+.upload-picker-control {
+    position: relative;
+    display: inline-flex;
+}
+
+.upload-picker-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    margin: 0;
+    min-height: 36px;
+    padding-inline: 0.75rem;
+    white-space: nowrap;
+}
+
+.upload-clear-btn {
+    min-height: 36px;
+}
+
+.upload-picker-control:focus-within .upload-picker-btn {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+    .upload-picker-btn,
+    .upload-clear-btn {
+        min-height: 48px;
+        padding-inline: 0.9rem;
+    }
 }
 
 .upload-caption,
