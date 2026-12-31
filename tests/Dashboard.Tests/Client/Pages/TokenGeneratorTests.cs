@@ -335,13 +335,13 @@ public sealed class TokenGeneratorTests : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Default Commemorative Coin", cut.Markup));
 
         cut.Find("button[data-tab='front']").Click();
-        var inputFile = cut.FindComponent<InputFile>();
-
-        inputFile.UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3, 4], "anim.gif", contentType: "image/gif"));
+        cut.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromBinary([1, 2, 3, 4], "anim.gif", contentType: "image/gif"));
         cut.WaitForAssertion(() =>
             Assert.Contains("Unsupported file", cut.Find(".token-status-banner.error").TextContent));
 
-        inputFile.UploadFiles(InputFileContent.CreateFromText("<svg><text>No paths</text></svg>", "text-only.svg", contentType: "image/svg+xml"));
+        cut.FindComponent<InputFile>().UploadFiles(
+            InputFileContent.CreateFromText("<svg><text>No paths</text></svg>", "text-only.svg", contentType: "image/svg+xml"));
         cut.WaitForAssertion(() =>
             Assert.Contains("Invalid SVG", cut.Find(".token-status-banner.error").TextContent));
     }
